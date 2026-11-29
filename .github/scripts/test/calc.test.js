@@ -1727,3 +1727,242 @@ describe('medical-deduction: 令和8年分の医療費控除の基準額と控�
       'index.html に正しい基準（総所得金額等の5%）の説明が無い');
   });
 });
+
+// ---------------------------------------------------------------------------
+// furusato-nozei-simulator: ふるさと納税の控除上限額
+//
+// 誤った上限額を出すと、読者は上限を超えて寄付し、超過分を丸ごと自己負担する。
+// 2026-11-30 の修正前は ①社会保険料控除が計算に入っておらず
+// ②所得税の基礎控除が48万円（旧制度の額）③給与所得控除の最低保障が55万円
+// ④所得税と住民税で控除額を使い回し ⑤所得税率の45%区分が欠落、という状態で、
+// 年収500万円の独身に 79,829円（正しくは約62,283円）と出していた。
+//
+// 一次資料:
+//   総務省「税金の控除について」
+//     https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/furusato/mechanism/deduction.html
+//   国税庁 No.2260 所得税の税率 / No.1199 基礎控除 / No.1410 給与所得控除
+//   地方税法 第314条の2（所得控除）・第314条の6（調整控除）
+// ---------------------------------------------------------------------------
+describe('furusato-nozei-simulator: 控除上限額', () => {
+  const app = () => loadApp('furusato-nozei-simulator');
+  const single = (income, extra) =>
+    app().calcFurusatoLimit(Object.assign(
+      { income: income, hasSpouse: false, dependents: [] }, extra || {}));
+
+  test('給与所得控除は year-end-adjustment と一致する（令和8年分・最低保障74万円）', () => {
+    // 4ツール（year-end-adjustment / freelance-tax-simulator / medical-deduction /
+    // furusato-nozei-simulator）のどれか1本だけ改正に追随し損ねたら落ちる。
+    const f = app().calcSalaryDeduction;
+    const yea = loadApp('year-end-adjustment').calcSalaryDeduction;
+    for (const man of [0, 100, 150, 180, 210, 211, 300, 360, 500, 660, 850, 851, 1000, 2000]) {
+      assert.strictEqual(f(man), yea(man), man + '万円の給与所得控除が year-end-adjustment と違う');
+    }
+    // 旧実装の最低保障55万円に戻っていないこと
+    assert.strictEqual(f(150), 740_000);
+    assert.notStrictEqual(f(150), 550_000);
+  });
+
+  test('所得税の基礎控除は year-end-adjustment と一致する（48万円固定に戻っていない）', () => {
+    const f = app().calcBasicDeductionIT;
+    const yea = loadApp('year-end-adjustment').calcBasicDeduction;
+    for (const y of [0, 4_890_000, 4_890_001, 6_550_000, 6_550_001,
+                     23_500_001, 24_000_001, 24_500_001, 25_000_001]) {
+      assert.strictEqual(f(y), yea(y), y + '円の基礎控除が year-end-adjustment と違う');
+    }
+    assert.strictEqual(f(3_560_000), 1_040_000);
+    assert.notStrictEqual(f(3_560_000), 480_000); // 旧実装の 48 万円固定
+  });
+
+  test('住民税の基礎控除は地方税法314条の2第2項どおり（43万円。所得税の引き上げは入らない）', () => {
+    const f = app().calcBasicDeductionRT;
+    assert.strictEqual(f(0), 430_000);
+    assert.strictEqual(f(24_000_000), 430_000);
+    assert.strictEqual(f(24_000_001), 290_000);
+    assert.strictEqual(f(24_500_000), 290_000);
+    assert.strictEqual(f(24_500_001), 150_000);
+    assert.strictEqual(f(25_000_000), 150_000);
+    assert.strictEqual(f(25_000_001), 0);
+    // 所得税の令和8年分（104万円）を住民税に流用していないこと
+    assert.notStrictEqual(f(3_560_000), 1_040_000);
+  });
+
+  test('住民税の控除額は所得税より小さい（同じ額を使い回していない）', () => {
+    const a = app();
+    // vm サンドボックス由来の配列は Array の prototype が別realmなので
+    // deepStrictEqual が通らない。値だけを見る。
+    const plain = (x) => JSON.parse(JSON.stringify(x));
+    // 地方税法314条の2第1項10号・11号
+    assert.deepStrictEqual(plain(a.SPOUSE_DEDUCTION_IT), [380_000, 260_000, 130_000]);
+    assert.deepStrictEqual(plain(a.SPOUSE_DEDUCTION_RT), [330_000, 220_000, 110_000]);
+    assert.strictEqual(a.DEPENDENT_TYPES.age16to18.it, 380_000);
+    assert.strictEqual(a.DEPENDENT_TYPES.age16to18.rt, 330_000);
+    assert.strictEqual(a.DEPENDENT_TYPES.age19to22.it, 630_000);
+    assert.strictEqual(a.DEPENDENT_TYPES.age19to22.rt, 450_000);
+    assert.strictEqual(a.DEPENDENT_TYPES.age23plus.it, 380_000);
+    assert.strictEqual(a.DEPENDENT_TYPES.age23plus.rt, 330_000);
+    // 16歳未満は所得税・住民税とも控除なし（年少扶養控除は廃止済み）
+    assert.strictEqual(a.DEPENDENT_TYPES.under16.it, 0);
+    assert.strictEqual(a.DEPENDENT_TYPES.under16.rt, 0);
+    for (const k of Object.keys(a.DEPENDENT_TYPES)) {
+      assert.ok(a.DEPENDENT_TYPES[k].rt <= a.DEPENDENT_TYPES[k].it,
+        k + ' の住民税の扶養控除が所得税を超えている');
+    }
+  });
+
+  test('所得税率は速算表どおりで、45%の区分がある', () => {
+    const f = app().calcIncomeTaxRate;
+    // 国税庁 No.2260。課税所得は1,000円未満切り捨てなので境界は下限で見る
+    assert.strictEqual(f(1_000), 0.05);
+    assert.strictEqual(f(1_949_000), 0.05);
+    assert.strictEqual(f(1_950_000), 0.10);
+    assert.strictEqual(f(3_299_000), 0.10);
+    assert.strictEqual(f(3_300_000), 0.20);
+    assert.strictEqual(f(6_949_000), 0.20);
+    assert.strictEqual(f(6_950_000), 0.23);
+    assert.strictEqual(f(8_999_000), 0.23);
+    assert.strictEqual(f(9_000_000), 0.33);
+    assert.strictEqual(f(17_999_000), 0.33);
+    assert.strictEqual(f(18_000_000), 0.40);
+    assert.strictEqual(f(39_999_000), 0.40);
+    assert.strictEqual(f(40_000_000), 0.45); // 旧実装はここが0.40で打ち止めだった
+    assert.strictEqual(f(100_000_000), 0.45);
+  });
+
+  test('所得税額の速算表の控除額が一次資料と一致し、境界で連続する', () => {
+    const b = app().INCOME_TAX_BRACKETS;
+    const expected = [
+      [40_000_000, 0.45, 4_796_000],
+      [18_000_000, 0.40, 2_796_000],
+      [9_000_000, 0.33, 1_536_000],
+      [6_950_000, 0.23, 636_000],
+      [3_300_000, 0.20, 427_500],
+      [1_950_000, 0.10, 97_500],
+      [0, 0.05, 0],
+    ];
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(b)), expected);
+    // 境界で税額が不連続に跳ねない（税率が上がっても手取りが減らない）
+    const f = app().calcIncomeTaxAmount;
+    for (const row of expected) {
+      if (row[0] === 0) continue;
+      assert.ok(f(row[0]) - f(row[0] - 1000) < 1000,
+        row[0] + '円の境界で所得税額が不連続に跳ねている');
+    }
+  });
+
+  test('調整控除は地方税法314条の6どおり（200万円の境界と下限2,500円）', () => {
+    const f = app().calcAdjustmentDeduction;
+    // 人的控除の差が基礎控除分の5万円だけの場合
+    assert.strictEqual(f(2_000_000, 50_000), 2_500);   // 200万円以下: min(5万, 課税所得)×5%
+    assert.strictEqual(f(2_000_001, 50_000), 2_500);   // 200万円超: 下限5万×5%
+    assert.strictEqual(f(10_000_000, 50_000), 2_500);  // 高所得でも下限は2,500円
+    // 課税所得が人的控除の差より小さいときは課税所得が上限
+    assert.strictEqual(f(30_000, 50_000), 1_500);
+    assert.strictEqual(f(0, 50_000), 0);
+    // 人的控除の差が大きい場合（配偶者＋特定扶養1人 = 5万+5万+18万 = 28万）
+    assert.strictEqual(f(1_000_000, 280_000), 14_000); // min(28万, 100万)×5%
+    assert.strictEqual(f(2_100_000, 280_000), 9_000);  // (28万 − 10万)×5%
+  });
+
+  test('社会保険料控除が上限額に効く（空欄なら年収の14%で概算）', () => {
+    const est = single(500);
+    const zero = single(500, { socialInsurance: 0 });
+    assert.strictEqual(est.socialInsuranceEstimated, true);
+    assert.strictEqual(est.socialInsurance, 700_000); // 500万 × 14%
+    assert.strictEqual(zero.socialInsuranceEstimated, false);
+    assert.strictEqual(zero.socialInsurance, 0);
+    // 社会保険料を入れないと上限額が明らかに多く出る（＝修正前の状態）
+    assert.ok(zero.furusatoLimit > est.furusatoLimit * 1.2,
+      '社会保険料控除が上限額に反映されていない');
+    // 入力値は概算を上書きする
+    assert.strictEqual(single(500, { socialInsurance: 800_000 }).socialInsurance, 800_000);
+  });
+
+  test('特例分の所得税率は住民税の課税所得から人的控除の差を引いた額で判定する', () => {
+    // 総務省「(3)における所得税の税率は、個人住民税の課税総所得金額から
+    // 人的控除額の差の合計額を控除した金額により求めた所得税の税率」
+    const r = single(500);
+    assert.strictEqual(r.specialRateBase, r.taxableRT - r.humanDiffTotal);
+    assert.strictEqual(r.humanDiffTotal, 50_000); // 独身は基礎控除分のみ
+    // 所得税の課税所得（基礎控除104万円を引いた額）とは別物になっている
+    assert.ok(r.taxableIT < r.taxableRT, '所得税の課税所得が住民税を下回っていない');
+    assert.strictEqual(r.incomeTaxRate, 0.10);
+    assert.strictEqual(r.incomeTaxRateIT, 0.05);
+  });
+
+  test('上限額は年収に対して単調非減少で、自己負担2,000円が必ず乗る', () => {
+    let prev = -1;
+    for (let man = 100; man <= 2000; man += 50) {
+      const r = single(man);
+      assert.ok(r.furusatoLimit >= prev,
+        man + '万円で上限額が下がった（' + prev + ' → ' + r.furusatoLimit + '）');
+      assert.ok(r.furusatoLimit === 0 || r.furusatoLimit >= 2000,
+        man + '万円の上限額に自己負担2,000円が乗っていない');
+      prev = r.furusatoLimit;
+    }
+  });
+
+  test('住民税の所得割額が0なら上限額も0（寄付しても全額自己負担）', () => {
+    const r = single(100);
+    // 給与所得 100万 − 給与所得控除74万 = 26万 < 住民税の基礎控除43万
+    assert.strictEqual(r.taxableRT, 0);
+    assert.strictEqual(r.residenceTax, 0);
+    assert.strictEqual(r.furusatoLimit, 0);
+  });
+
+  test('扶養・配偶者が増えると上限額は下がる（控除が増えて所得割額が減る）', () => {
+    const base = single(600).furusatoLimit;
+    const spouse = app().calcFurusatoLimit(
+      { income: 600, hasSpouse: true, dependents: [] }).furusatoLimit;
+    const kid = single(600, { dependents: ['age16to18'] }).furusatoLimit;
+    const uni = single(600, { dependents: ['age19to22'] }).furusatoLimit;
+    assert.ok(spouse < base, '配偶者控除が上限額に反映されていない');
+    assert.ok(kid < base, '扶養控除が上限額に反映されていない');
+    assert.ok(uni < kid, '特定扶養親族（19〜22歳）のほうが控除が大きいのに上限額が下がっていない');
+    // 16歳未満は控除対象外なので上限額は変わらない
+    assert.strictEqual(single(600, { dependents: ['under16'] }).furusatoLimit, base);
+  });
+
+  test('本人の合計所得1,000万円超では配偶者控除が付かない', () => {
+    const a = app();
+    const withS = a.calcFurusatoLimit({ income: 1500, hasSpouse: true, dependents: [] });
+    const without = a.calcFurusatoLimit({ income: 1500, hasSpouse: false, dependents: [] });
+    assert.strictEqual(withS.spouseIT, 0);
+    assert.strictEqual(withS.spouseRT, 0);
+    assert.strictEqual(withS.furusatoLimit, without.furusatoLimit);
+  });
+
+  test('本文の年収別の目安表が計算結果と一致する（index.html の二重管理を防ぐ）', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(path.resolve(
+      __dirname, '..', '..', '..', 'apps', 'furusato-nozei-simulator', 'index.html'), 'utf8');
+    const a = app();
+    for (const man of [300, 400, 500, 600, 700, 800]) {
+      for (const hasSpouse of [false, true]) {
+        const r = a.calcFurusatoLimit({ income: man, hasSpouse: hasSpouse, dependents: [] });
+        const shown = Math.round(r.furusatoLimit / 1000) * 1000;
+        assert.ok(html.indexOf('約' + shown.toLocaleString('en-US') + '円') >= 0,
+          man + '万円（配偶者' + (hasSpouse ? 'あり' : 'なし') + '）の目安 約' +
+          shown.toLocaleString('en-US') + '円 が index.html の表に無い');
+      }
+    }
+    // 旧実装の数字・古い要件が本文に残っていないこと
+    const stale = ['年収150万円以下', '配偶者の年収が103万円以下',
+                   '社会保険料控除・生命保険料控除等は考慮していない'];
+    for (const s of stale) {
+      assert.ok(html.indexOf(s) < 0, 'index.html に古い記述「' + s + '」が残っている');
+    }
+  });
+
+  test('扶養親族のセレクトの選択肢が DEPENDENT_TYPES のキーと一致する', () => {
+    // 表示（script.js の innerHTML）と計算テーブルの二重管理を縛る。
+    const fs = require('fs');
+    const path = require('path');
+    const js = fs.readFileSync(path.resolve(
+      __dirname, '..', '..', '..', 'apps', 'furusato-nozei-simulator', 'script.js'), 'utf8');
+    const keys = Object.keys(app().DEPENDENT_TYPES).sort();
+    const inOptions = [...js.matchAll(/<option value="([A-Za-z0-9]+)"/g)].map(m => m[1]).sort();
+    assert.deepStrictEqual(inOptions, keys,
+      'セレクトの value と DEPENDENT_TYPES のキーがずれている');
+  });
+});
