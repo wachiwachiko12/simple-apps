@@ -1966,3 +1966,372 @@ describe('furusato-nozei-simulator: 控除上限額', () => {
       'セレクトの value と DEPENDENT_TYPES のキーがずれている');
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('property-tax-calculator: 固定資産税・都市計画税', () => {
+  const app = () => loadApp('property-tax-calculator');
+  const MAN = 10000;
+
+  const base = (over) => Object.assign({
+    landPrice: 1800 * MAN,
+    buildingPrice: 1200 * MAN,
+    landArea: 150,
+    landUse: 'residential',
+    dwellings: 1,
+    buildingFloorArea: 110,
+    structure: 'low',
+    buildingAge: 0,
+    isLongLife: false,
+    applyUrban: true,
+  }, over || {});
+
+  // --- 税率と端数処理（地方税法 第350条・第702条の4・第20条の4の2） ---
+
+  test('税率は固定資産税1.4%・都市計画税0.3%', () => {
+    const a = app();
+    assert.strictEqual(a.FIXED_RATE, 0.014);
+    assert.strictEqual(a.URBAN_RATE, 0.003);
+  });
+
+  test('課税標準額は千円未満切り捨て、税額は百円未満切り捨て', () => {
+    const a = app();
+    assert.strictEqual(a.floorTaxBase(1999), 1000);
+    assert.strictEqual(a.floorTaxBase(999), 0);
+    assert.strictEqual(a.floorTaxBase(3000), 3000);
+    assert.strictEqual(a.floorTaxAmount(42199), 42100);
+    assert.strictEqual(a.floorTaxAmount(99), 0);
+    // 切り捨てなので、元の値を上回ることは絶対にない
+    for (const v of [1, 537, 10401, 128999, 1234567]) {
+      assert.ok(a.floorTaxBase(v) <= v);
+      assert.ok(a.floorTaxAmount(v) <= v);
+    }
+  });
+
+  test('年税額は百円単位（百円未満の端数が残らない）', () => {
+    const a = app();
+    for (const lp of [1234567, 18000000, 33330000]) {
+      const r = a.calcPropertyTax(base({ landPrice: lp }));
+      assert.strictEqual(r.totalFixed % 100, 0);
+      assert.strictEqual(r.totalUrban % 100, 0);
+    }
+  });
+
+  // --- 住宅用地の特例（第349条の3の2・第702条の3） ---
+
+  test('住宅用地を選ぶと特例が実際に効く（200㎡以下なら固定資産税1/6・都市計画税1/3）', () => {
+    // 2026-12-01 以前は select の value（small/general/auto…）と script.js の
+    // 判定（residential/farm）が一致せず、特例が一切適用されていなかった。
+    const a = app();
+    const r = a.calcPropertyTax(base({ buildingPrice: 0, buildingFloorArea: 110 }));
+    assert.strictEqual(r.landFixedBase, 1800 * MAN / 6);
+    assert.strictEqual(r.landUrbanBase, 1800 * MAN / 3);
+    assert.strictEqual(r.landFixed, (1800 * MAN / 6) * 0.014);
+  });
+
+  test('特例の有無で土地の固定資産税がちょうど6倍違う', () => {
+    const a = app();
+    const withSpecial = a.calcPropertyTax(base({ buildingPrice: 0 }));
+    const without = a.calcPropertyTax(base({ buildingPrice: 0, landUse: 'other' }));
+    assert.strictEqual(without.landFixed, withSpecial.landFixed * 6);
+  });
+
+  test('200㎡超は按分される（土地全体が1/3になるのではない）', () => {
+    const a = app();
+    // 300㎡: 200㎡分が1/6、100㎡分が1/3
+    const r = a.calcPropertyTax(base({
+      landArea: 300, buildingFloorArea: 200, buildingPrice: 0,
+    }));
+    const expected = 1800 * MAN * ((200 / 6) + (100 / 3)) / 300;
+    assert.strictEqual(r.landFixedBase, a.floorTaxBase(expected));
+    assert.strictEqual(r.ratio.smallArea, 200);
+    assert.strictEqual(r.ratio.generalArea, 100);
+    // 全体を1/3にする誤った実装より必ず安くなる
+    assert.ok(r.landFixedBase < a.floorTaxBase(1800 * MAN / 3));
+    // 全体を1/6にする実装より必ず高い
+    assert.ok(r.landFixedBase > a.floorTaxBase(1800 * MAN / 6));
+  });
+
+  test('小規模住宅用地の枠は200㎡×住居の数', () => {
+    const a = app();
+    const one = a.calcPropertyTax(base({ landArea: 600, buildingFloorArea: 600, dwellings: 1, buildingPrice: 0 }));
+    const three = a.calcPropertyTax(base({ landArea: 600, buildingFloorArea: 600, dwellings: 3, buildingPrice: 0 }));
+    assert.strictEqual(one.ratio.smallArea, 200);
+    assert.strictEqual(three.ratio.smallArea, 600);
+    assert.strictEqual(three.ratio.generalArea, 0);
+    assert.ok(three.landFixedBase < one.landFixedBase);
+  });
+
+  test('住宅用地は家屋の床面積の10倍までで、超える部分に特例は効かない', () => {
+    const a = app();
+    // 床面積100㎡ → 住宅用地は1,000㎡まで。1,500㎡なら500㎡は特例なし
+    const r = a.calcPropertyTax(base({
+      landArea: 1500, buildingFloorArea: 100, landPrice: 1500 * MAN, buildingPrice: 0,
+    }));
+    assert.strictEqual(r.ratio.smallArea, 200);
+    assert.strictEqual(r.ratio.generalArea, 800);
+    assert.strictEqual(r.ratio.nonResidentialArea, 500);
+    assert.ok(r.ratio.cappedByFloorArea);
+    const expected = 1500 * MAN * ((200 / 6) + (800 / 3) + 500) / 1500;
+    assert.strictEqual(r.landFixedBase, a.floorTaxBase(expected));
+  });
+
+  test('特例率は常に 1/6 以上 1 以下で、面積が増えると（単位あたりで）重くなる', () => {
+    const a = app();
+    let prev = 0;
+    for (const area of [100, 200, 300, 500, 1000]) {
+      const r = a.calcLandSpecialRatio({
+        landArea: area, landUse: 'residential', dwellings: 1, buildingFloorArea: 1000,
+      });
+      assert.ok(r.fixed >= 1 / 6 - 1e-12 && r.fixed <= 1, '固定資産税の率が範囲外: ' + r.fixed);
+      assert.ok(r.urban >= 1 / 3 - 1e-12 && r.urban <= 1, '都市計画税の率が範囲外: ' + r.urban);
+      // 都市計画税の軽減は固定資産税より緩い（1/3 vs 1/6）
+      assert.ok(r.urban >= r.fixed);
+      assert.ok(r.fixed >= prev - 1e-12, '面積が増えたのに率が下がった');
+      prev = r.fixed;
+    }
+  });
+
+  test('農地・商業地には住宅用地の特例が効かない', () => {
+    const a = app();
+    for (const use of ['other', 'farmland']) {
+      const r = a.calcLandSpecialRatio({ landArea: 150, landUse: use, dwellings: 1, buildingFloorArea: 110 });
+      assert.strictEqual(r.fixed, 1, use);
+      assert.strictEqual(r.urban, 1, use);
+    }
+  });
+
+  // --- 新築住宅の減額（附則第15条の6・第15条の7、施行令 附則第12条） ---
+
+  test('減額期間は 3 / 5 / 5 / 7 年度分', () => {
+    const a = app();
+    assert.strictEqual(a.newBuildReductionYears('low', false), 3);
+    assert.strictEqual(a.newBuildReductionYears('midhigh', false), 5);
+    assert.strictEqual(a.newBuildReductionYears('low', true), 5);
+    assert.strictEqual(a.newBuildReductionYears('midhigh', true), 7);
+  });
+
+  test('減額の対象年度は0年目から n-1 年目まで（n年度分）', () => {
+    const a = app();
+    const rate = (age, structure, longLife) => a.newBuildReductionRate({
+      buildingAge: age, buildingFloorArea: 110, structure: structure, isLongLife: longLife,
+    });
+    // 一般住宅は3年度分 = 0,1,2年目
+    assert.ok(rate(0, 'low', false) > 0);
+    assert.ok(rate(2, 'low', false) > 0);
+    assert.strictEqual(rate(3, 'low', false), 0);
+    // 地上3階以上の耐火建築物は5年度分 = 0〜4年目。
+    // 旧実装は外側のゲートが一戸建ての3年で止まっており、4年目が漏れていた
+    assert.ok(rate(4, 'midhigh', false) > 0, '中高層耐火の5年度分が4年目で切れている');
+    assert.strictEqual(rate(5, 'midhigh', false), 0);
+    // 認定長期優良住宅
+    assert.ok(rate(4, 'low', true) > 0);
+    assert.strictEqual(rate(5, 'low', true), 0);
+    assert.ok(rate(6, 'midhigh', true) > 0);
+    assert.strictEqual(rate(7, 'midhigh', true), 0);
+  });
+
+  test('減額率は床面積120㎡で按分し、上限は1/2', () => {
+    const a = app();
+    const rate = (floorArea) => a.newBuildReductionRate({
+      buildingAge: 0, buildingFloorArea: floorArea, structure: 'low', isLongLife: false,
+    });
+    assert.strictEqual(rate(110), 0.5);          // 120㎡以下は全体が1/2
+    assert.strictEqual(rate(120), 0.5);
+    assert.strictEqual(rate(150), (120 / 150) / 2); // = 0.4
+    assert.strictEqual(rate(240), (120 / 240) / 2); // = 0.25
+    // 率が1/2を超えることはない
+    for (const fa of [40, 60, 120, 121, 200, 240]) {
+      assert.ok(rate(fa) > 0 && rate(fa) <= 0.5, fa + '㎡で率が範囲外: ' + rate(fa));
+    }
+  });
+
+  test('床面積が40㎡未満・240㎡超では減額されない', () => {
+    const a = app();
+    const rate = (floorArea) => a.newBuildReductionRate({
+      buildingAge: 0, buildingFloorArea: floorArea, structure: 'low', isLongLife: false,
+    });
+    assert.strictEqual(rate(39.9), 0);
+    assert.ok(rate(40) > 0);
+    assert.ok(rate(240) > 0);
+    assert.strictEqual(rate(240.1), 0);
+    assert.strictEqual(rate(0), 0); // 未入力では判定できないので適用しない
+  });
+
+  test('減額の按分が「評価額1,200万円」ではなく床面積で行われる', () => {
+    const a = app();
+    // 床面積は同じで評価額だけ2倍にすると、減額額もちょうど2倍になる。
+    // 旧実装は評価額1,200万円で頭を押さえていたため、ここが2倍にならなかった。
+    const r1 = a.calcPropertyTax(base({ buildingPrice: 1200 * MAN, landPrice: 0, landUse: 'other' }));
+    const r2 = a.calcPropertyTax(base({ buildingPrice: 2400 * MAN, landPrice: 0, landUse: 'other' }));
+    assert.ok(Math.abs(r2.buildingReduction - r1.buildingReduction * 2) < 1e-6);
+  });
+
+  test('新築の減額は固定資産税だけで、都市計画税には及ばない', () => {
+    const a = app();
+    const newBuild = a.calcPropertyTax(base({ buildingAge: 0 }));
+    const old = a.calcPropertyTax(base({ buildingAge: 30 }));
+    assert.ok(newBuild.buildingFixed < old.buildingFixed);
+    assert.strictEqual(newBuild.buildingUrban, old.buildingUrban);
+  });
+
+  // --- 免税点（第351条） ---
+
+  test('課税標準額が免税点（土地30万円・家屋20万円）未満なら固定資産税は0', () => {
+    const a = app();
+    // 土地: 課税標準 299,000円 → 非課税 / 300,000円 → 課税
+    const under = a.calcPropertyTax(base({
+      landPrice: 299000, landUse: 'other', buildingPrice: 0, applyUrban: false,
+    }));
+    assert.ok(under.landExempt);
+    assert.strictEqual(under.landFixed, 0);
+    const over = a.calcPropertyTax(base({
+      landPrice: 300000, landUse: 'other', buildingPrice: 0, applyUrban: false,
+    }));
+    assert.ok(!over.landExempt);
+    assert.ok(over.landFixed > 0);
+    // 家屋: 20万円
+    const bUnder = a.calcPropertyTax(base({
+      landPrice: 0, landUse: 'other', buildingPrice: 199000, buildingAge: 30, applyUrban: false,
+    }));
+    assert.ok(bUnder.buildingExempt);
+    assert.strictEqual(bUnder.buildingFixed, 0);
+    const bOver = a.calcPropertyTax(base({
+      landPrice: 0, landUse: 'other', buildingPrice: 200000, buildingAge: 30, applyUrban: false,
+    }));
+    assert.ok(!bOver.buildingExempt);
+    assert.ok(bOver.buildingFixed > 0);
+  });
+
+  test('評価額0なら免税点の判定は立たない（非課税フラグを立てない）', () => {
+    const a = app();
+    const r = a.calcPropertyTax(base({ landPrice: 0, buildingPrice: 1200 * MAN, landUse: 'other' }));
+    assert.strictEqual(r.landExempt, false);
+  });
+
+  // --- 4期分納（第20条の4の2 第6項） ---
+
+  test('4期分納は千円未満の端数を第1期に寄せ、合計が年税額に一致する', () => {
+    const a = app();
+    for (const lp of [1800 * MAN, 1234567, 2222222]) {
+      const r = a.calcPropertyTax(base({ landPrice: lp }));
+      assert.strictEqual(r.firstInstallment + r.laterInstallment * 3, r.totalAnnual,
+        '分納額の合計が年税額と一致しない');
+      assert.strictEqual(r.laterInstallment % 1000, 0, '第2〜4期に千円未満の端数が残っている');
+      assert.ok(r.firstInstallment >= r.laterInstallment, '第1期が第2〜4期より少ない');
+    }
+  });
+
+  // --- 制度上の不変条件 ---
+
+  test('都市計画税を外すと都市計画税は0になり、固定資産税は変わらない', () => {
+    const a = app();
+    const on = a.calcPropertyTax(base({ applyUrban: true }));
+    const off = a.calcPropertyTax(base({ applyUrban: false }));
+    assert.strictEqual(off.totalUrban, 0);
+    assert.strictEqual(off.totalFixed, on.totalFixed);
+    assert.ok(off.totalAnnual < on.totalAnnual);
+  });
+
+  test('評価額に対して年税額は単調非減少', () => {
+    const a = app();
+    let prev = -1;
+    for (const man of [0, 100, 500, 1000, 1800, 3000, 10000]) {
+      const r = a.calcPropertyTax(base({ landPrice: man * MAN }));
+      assert.ok(r.totalAnnual >= prev, '評価額が増えたのに年税額が下がった: ' + man);
+      prev = r.totalAnnual;
+    }
+  });
+
+  test('同じ条件なら都市計画税は固定資産税より小さい（0.3% < 1.4%）', () => {
+    const a = app();
+    const r = a.calcPropertyTax(base({ buildingAge: 30 }));
+    assert.ok(r.totalUrban < r.totalFixed);
+  });
+
+  // --- 表示と計算の二重管理を縛る ---
+
+  test('セレクトの value が計算側の判定と一致する', () => {
+    // 2026-12-01 の不具合の本体。index.html が small/general/auto/commercial/farmland を
+    // 出していたのに script.js は residential/farm を見ていたため、
+    // 住宅用地の特例が1件も適用されていなかった。
+    const fs = require('fs');
+    const path = require('path');
+    const dir = path.resolve(__dirname, '..', '..', '..', 'apps', 'property-tax-calculator');
+    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const js = fs.readFileSync(path.join(dir, 'script.js'), 'utf8');
+
+    const optionsOf = (id) => {
+      const m = new RegExp('<select id="' + id + '"[^>]*>([\\s\\S]*?)</select>').exec(html);
+      assert.ok(m, 'select#' + id + ' が index.html に無い');
+      return [...m[1].matchAll(/<option value="([^"]+)"/g)].map((x) => x[1]);
+    };
+
+    for (const v of optionsOf('landUse')) {
+      assert.ok(js.indexOf("'" + v + "'") >= 0,
+        'landUse の選択肢「' + v + '」を script.js が扱っていない');
+    }
+    for (const v of optionsOf('buildingStructure')) {
+      assert.ok(js.indexOf("'" + v + "'") >= 0,
+        'buildingStructure の選択肢「' + v + '」を script.js が扱っていない');
+    }
+    // 計算側が参照している値が、必ず選択肢として存在すること
+    assert.ok(optionsOf('landUse').includes('residential'));
+    assert.ok(optionsOf('landUse').includes('farmland'));
+    assert.ok(optionsOf('buildingStructure').includes('midhigh'));
+    // 旧実装の value が残っていないこと
+    for (const stale of ['"auto"', '"commercial"', '"small"', '"general"', '"house"', '"mansion"']) {
+      assert.ok(html.indexOf('<option value=' + stale) < 0,
+        '旧実装の選択肢 ' + stale + ' が index.html に残っている');
+    }
+    // 計算関数が読む入力欄が index.html に存在すること
+    for (const id of ['landValue', 'landArea', 'landUse', 'dwellings', 'buildingValue',
+                      'buildingFloorArea', 'buildingStructure', 'buildingAge',
+                      'isLongLife', 'applyUrbanTax']) {
+      assert.ok(new RegExp('id="' + id + '"').test(html), '入力欄 #' + id + ' が index.html に無い');
+    }
+    // 結果の表示先が存在すること
+    for (const id of ['totalAnnual', 'monthly', 'firstInstallment', 'laterInstallment',
+                      'landTaxBase', 'landUrbanBase', 'landFixedTax', 'landUrbanTax',
+                      'buildingTaxBase', 'buildingUrbanBase', 'buildingFixedTax',
+                      'buildingUrbanTax', 'totalFixed', 'totalUrban', 'landSpecialDetail']) {
+      assert.ok(new RegExp('id="' + id + '"').test(html), '表示先 #' + id + ' が index.html に無い');
+    }
+  });
+
+  test('本文のケーススタディが計算結果と一致する', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(path.resolve(
+      __dirname, '..', '..', '..', 'apps', 'property-tax-calculator', 'index.html'), 'utf8');
+    const a = app();
+
+    const yen = (v) => Math.floor(v).toLocaleString('en-US') + '円';
+    const has = (s) => assert.ok(html.indexOf(s) >= 0, '本文に「' + s + '」が無い');
+
+    const newBuild = a.calcPropertyTax(base({ buildingAge: 0 }));
+    const settled = a.calcPropertyTax(base({ buildingAge: 3 }));
+    const noSpecial = a.calcPropertyTax(base({ buildingAge: 0, landUse: 'other' }));
+    const wide = a.calcPropertyTax(base({ buildingAge: 0, buildingFloorArea: 150 }));
+
+    has(yen(newBuild.landFixed));            // 42,000円
+    has(yen(newBuild.landUrban));            // 18,000円
+    has(yen(newBuild.buildingFixed));        // 84,000円
+    has(yen(settled.buildingFixed));         // 168,000円
+    has(yen(newBuild.totalFixed));           // 126,000円
+    has(yen(newBuild.totalUrban));           // 54,000円
+    has(yen(newBuild.totalAnnual));          // 180,000円
+    has(yen(settled.totalFixed));            // 210,000円
+    has(yen(settled.totalAnnual));           // 264,000円
+    has(yen(noSpecial.landFixed));           // 252,000円
+    has(yen(noSpecial.totalAnnual));         // 474,000円
+    has(yen(wide.buildingFixed));            // 100,800円
+    assert.strictEqual(newBuild.monthly, 15000);
+    assert.strictEqual(settled.monthly, 22000);
+
+    // 旧実装の数字・誤った記述が残っていないこと
+    for (const stale of ['年約4.2万円', '年約8.4万円', '年約16.8万円', '年約12.6万円',
+                         '新築後3ヶ月以内', '自動判定', '新築軽減期間がマンションは5年']) {
+      assert.ok(html.indexOf(stale) < 0, 'index.html に古い記述「' + stale + '」が残っている');
+    }
+  });
+});

@@ -179,6 +179,36 @@ main {
   line-height: 1.5;
 }
 
+.req {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--primary-light);
+  border-radius: var(--radius-sm);
+  vertical-align: 2px;
+}
+
+.law-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  margin: var(--space-4) 0;
+}
+
+.law-table th,
+.law-table td {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.law-table th {
+  background: var(--primary-light);
+  font-weight: 700;
+}
+
 .input-with-unit {
   display: flex;
   align-items: center;
