@@ -2335,3 +2335,369 @@ describe('property-tax-calculator: 固定資産税・都市計画税', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// overtime-calculator: 割増賃金の算定基礎（2026-12-02 追加）
+//
+// 一次資料（2026-12-02 に e-Gov 法令検索の現行法令XMLで確認）:
+//   労働基準法 第37条第5項
+//     「第一項及び前項の割増賃金の基礎となる賃金には、家族手当、通勤手当
+//       その他厚生労働省令で定める賃金は算入しない。」
+//   労働基準法施行規則 第21条
+//     「法第三十七条第五項の規定によつて、家族手当及び通勤手当のほか、
+//       次に掲げる賃金は、同条第一項及び第四項の割増賃金の基礎となる賃金には
+//       算入しない。一 別居手当 二 子女教育手当 三 住宅手当
+//       四 臨時に支払われた賃金 五 一箇月を超える期間ごとに支払われる賃金」
+//   労働基準法施行規則 第19条第1項第4号
+//     「月によつて定められた賃金については、その金額を月における所定労働時間数
+//       （月によつて所定労働時間数が異る場合には、一年間における一月平均
+//       所定労働時間数）で除した金額」
+//   労働基準法 第115条（本則5年）／附則 第143条第3項
+//     「当分の間、…『賃金の請求権はこれを行使することができる時から五年間』
+//       とあるのは、『退職手当の請求権は…五年間、この法律の規定による賃金
+//       （退職手当を除く。）の請求権は…三年間』とする。」
+// ---------------------------------------------------------------------------
+describe('overtime-calculator: 算定基礎と除外手当', () => {
+  const ot = (inputs = {}) => loadApp('overtime-calculator', inputs);
+  const readFile = (name) => {
+    const fs = require('fs');
+    const path = require('path');
+    return fs.readFileSync(path.resolve(
+      __dirname, '..', '..', '..', 'apps', 'overtime-calculator', name), 'utf8');
+  };
+
+  test('施行規則21条・法37条5項の除外手当が5件そろっている', () => {
+    const app = ot();
+    const labels = app.EXCLUDED_ALLOWANCES.map((a) => a.label);
+    // 月給（毎月の定期給与）に含まれて入力されうる5種
+    for (const need of ['家族手当', '通勤手当', '別居手当', '子女教育手当', '住宅手当']) {
+      assert.ok(labels.includes(need), '除外手当に「' + need + '」が無い');
+    }
+    // 列挙は限定的なので、除外できない手当が混ざっていてはいけない
+    for (const bad of ['役職手当', '資格手当', '皆勤手当', '業績手当', '精勤手当']) {
+      assert.ok(!labels.includes(bad), '除外できない「' + bad + '」が除外手当に入っている');
+    }
+    assert.strictEqual(app.EXCLUDED_ALLOWANCES.length, 5);
+  });
+
+  test('除外手当の入力欄がすべて index.html に存在する', () => {
+    const app = ot();
+    const html = readFile('index.html');
+    const ids = app.EXCLUDED_ALLOWANCES.map((a) => a.id).concat([
+      app.FIXED_OT_ID, 'monthly-salary', 'monthly-hours', 'hourly-wage',
+      'annual-holidays', 'daily-hours', 'hours-calc-btn'
+    ]);
+    for (const id of ids) {
+      assert.ok(new RegExp('id="' + id + '"').test(html), '入力欄 #' + id + ' が index.html に無い');
+    }
+    // 画面に出す先
+    for (const id of ['base-wage-value', 'base-wage-base', 'bw-salary', 'bw-deduct',
+                      'base-wage-excl-line', 'excl-total-value', 'excl-total-display',
+                      'hours-calc-result', 'fixed-ot-card', 'fixed-ot-paid',
+                      'fixed-ot-diff', 'fixed-ot-note', 'unpaid-amount']) {
+      assert.ok(new RegExp('id="' + id + '"').test(html), '表示先 #' + id + ' が index.html に無い');
+    }
+    // 入力欄にはラベルが必要（a11y）
+    for (const id of app.EXCLUDED_ALLOWANCES.map((a) => a.id).concat([app.FIXED_OT_ID])) {
+      assert.ok(new RegExp('for="' + id + '"').test(html), '#' + id + ' に <label for> が無い');
+    }
+  });
+
+  test('算定基礎額は月給から除外手当を引いた額になる', () => {
+    const app = ot();
+    // (320,000 − 50,000) ÷ 160 = 1,687.5
+    assert.strictEqual(app.calcHourlyBase(320000, 50000, 160), 1687.5);
+    // 除外が0なら従来どおり
+    assert.strictEqual(app.calcHourlyBase(320000, 0, 160), 2000);
+  });
+
+  test('除外手当を入れると時給は必ず下がる（0円のときは変わらない）', () => {
+    const app = ot();
+    const noExcl = app.calcHourlyBase(300000, 0, 160);
+    for (const d of [1, 1000, 20000, 50000]) {
+      assert.ok(app.calcHourlyBase(300000, d, 160) < noExcl,
+        '除外額 ' + d + '円 で時給が下がっていない');
+    }
+  });
+
+  test('除外額が月給以上なら算定できない（null）', () => {
+    const app = ot();
+    assert.strictEqual(app.calcHourlyBase(300000, 300000, 160), null);
+    assert.strictEqual(app.calcHourlyBase(300000, 400000, 160), null);
+    assert.strictEqual(app.calcHourlyBase(0, 0, 160), null);
+    assert.strictEqual(app.calcHourlyBase(300000, 0, 0), null);
+  });
+
+  test('除外手当の合計は入力した5欄と固定残業代の和', () => {
+    const app = ot({
+      'excl-family': 20000, 'excl-commute': 15000, 'excl-housing': 15000,
+      'excl-separation': 0, 'excl-education': 0, 'fixed-ot-amount': 40000
+    });
+    assert.strictEqual(app.sumExcludedAllowances(), 50000);
+    assert.strictEqual(app.getFixedOvertimePay(), 40000);
+    assert.strictEqual(app.sumAllDeductions(), 90000);
+  });
+
+  test('空欄・負の値は0として扱う', () => {
+    const app = ot({ 'excl-family': '', 'excl-commute': -5000 });
+    assert.strictEqual(app.sumExcludedAllowances(), 0);
+  });
+
+  test('getBaseWage が除外手当を反映する（DOM経由の経路）', () => {
+    const inputs = {
+      'monthly-salary': 320000, 'monthly-hours': 160,
+      'excl-commute': 15000, 'excl-family': 20000, 'excl-housing': 15000
+    };
+    assert.strictEqual(ot(inputs).getBaseWage(), 1687.5);
+    // 除外手当を入れないと 2,000円＝18.5%高い時給になる
+    const bare = ot({ 'monthly-salary': 320000, 'monthly-hours': 160 }).getBaseWage();
+    assert.strictEqual(bare, 2000);
+    assert.ok(bare > 1687.5);
+  });
+
+  test('月平均所定労働時間は (365 − 年間休日) × 1日の所定 ÷ 12', () => {
+    const app = ot();
+    // 施行規則19条1項4号「一年間における一月平均所定労働時間数」
+    assert.ok(Math.abs(app.calcMonthlyAverageHours(120, 8) - 245 * 8 / 12) < 1e-9);
+    assert.strictEqual(Math.round(app.calcMonthlyAverageHours(120, 8) * 10) / 10, 163.3);
+    assert.strictEqual(app.calcMonthlyAverageHours(125, 7.75), 155);
+    assert.strictEqual(app.calcMonthlyAverageHours(105, 8), 260 * 8 / 12);
+  });
+
+  test('年間休日が増えれば月平均所定労働時間は減る（単調）', () => {
+    const app = ot();
+    let prev = Infinity;
+    for (const h of [100, 105, 110, 115, 120, 125, 130]) {
+      const v = app.calcMonthlyAverageHours(h, 8);
+      assert.ok(v < prev, '年間休日 ' + h + '日 で単調減少が崩れている');
+      prev = v;
+    }
+  });
+
+  test('年間休日・1日の所定が範囲外なら null', () => {
+    const app = ot();
+    for (const args of [[-1, 8], [365, 8], [400, 8], [120, 0], [120, -3], [120, 25],
+                        [NaN, 8], [120, NaN]]) {
+      assert.strictEqual(app.calcMonthlyAverageHours(args[0], args[1]), null,
+        'calcMonthlyAverageHours(' + args.join(', ') + ') が null でない');
+    }
+  });
+
+  test('週40時間から導く月平均所定労働時間の上限の目安は約173.8時間', () => {
+    const app = ot();
+    // 労基法32条（1週40時間）→ 365 ÷ 7 × 40 ÷ 12
+    assert.strictEqual(Math.round(app.MONTHLY_HOURS_LEGAL_CAP * 10) / 10, 173.8);
+    // 1日8時間なら年間休日105日が境界。
+    // 104日: (365−104)×8 = 2,088時間/年 > 40×365/7 ≒ 2,085.7時間/年 で超える
+    // 105日: (365−105)×8 = 2,080時間/年 で収まる
+    // （「1日8時間なら年間休日105日以上」と言われる根拠がこれ）
+    assert.ok(app.calcMonthlyAverageHours(105, 8) <= app.MONTHLY_HOURS_LEGAL_CAP,
+      '年間休日105日・1日8時間が上限の目安を超えている');
+    assert.ok(app.calcMonthlyAverageHours(104, 8) > app.MONTHLY_HOURS_LEGAL_CAP,
+      '年間休日104日・1日8時間が上限の目安に収まってしまっている');
+    // 年間休日が極端に少なければ当然超える＝警告対象
+    assert.ok(app.calcMonthlyAverageHours(52, 8) > app.MONTHLY_HOURS_LEGAL_CAP);
+  });
+
+  test('賃金請求権の消滅時効は3年＝36か月（附則143条3項）', () => {
+    const app = ot();
+    assert.strictEqual(app.WAGE_CLAIM_MONTHS, 36);
+    const js = readFile('script.js');
+    assert.ok(js.indexOf('* 24') < 0, 'script.js に旧実装の「× 24か月」が残っている');
+    const html = readFile('index.html');
+    for (const stale of ['2年分総額', '× 24か月', '2年分（24か月）', '2,511,024',
+                         '「2年分の総額」']) {
+      assert.ok(html.indexOf(stale) < 0, 'index.html に古い記述「' + stale + '」が残っている');
+    }
+    assert.ok(html.indexOf('3年分総額') >= 0);
+    assert.ok(html.indexOf('36か月') >= 0);
+  });
+
+  test('固定残業代との差額は負にならない', () => {
+    const app = ot();
+    assert.strictEqual(app.calcFixedOvertimeDiff(60938, 40000), 20938);
+    assert.strictEqual(app.calcFixedOvertimeDiff(30000, 40000), 0);
+    assert.strictEqual(app.calcFixedOvertimeDiff(40000, 40000), 0);
+    assert.strictEqual(app.calcFixedOvertimeDiff(60938, 0), 60938);
+  });
+
+  test('「時間外労働」の区分が労基法の概念と一致している', () => {
+    const app = ot();
+    const byId = Object.fromEntries(app.OT_TYPES.map((t) => [t.id, t.isOvertime]));
+    // 法定8時間を超える労働＝時間外労働（37条1項）。深夜残業は法定外＋深夜の重複
+    assert.strictEqual(byId['ot-legal25'], true);
+    assert.strictEqual(byId['ot-legal50'], true);
+    assert.strictEqual(byId['ot-night'], true);
+    // 法定内残業は法定8時間内なので時間外労働ではない
+    assert.strictEqual(byId['ot-statutory'], false);
+    // 法定休日労働は35条の休日に対するもので、時間外労働とは別概念
+    assert.strictEqual(byId['ot-holiday'], false);
+    assert.strictEqual(byId['ot-nightholiday'], false);
+    // 全種類にフラグが付いていること（新しい種類を足したときの取りこぼし防止）
+    for (const t of app.OT_TYPES) {
+      assert.strictEqual(typeof t.isOvertime, 'boolean',
+        t.id + ' に isOvertime が無い');
+    }
+  });
+
+  test('固定残業代は休日労働・法定内残業と相殺しない（差額が過小に出ない）', () => {
+    // UXレビュー 2026-12-02 の指摘I-7。全体から引くと差額が過小に出て読者に不利。
+    const inputs = {
+      'monthly-salary': 300000, 'monthly-hours': 160,
+      'ot-legal25': 30, 'fixed-ot-amount': 40000
+    };
+    const withoutHoliday = ot(inputs);
+    const rowsA = withoutHoliday.calcBreakdown(withoutHoliday.getBaseWage());
+    const diffA = withoutHoliday.calcFixedOvertimeDiff(
+      withoutHoliday.sumOvertimeOnly(rowsA), 40000);
+
+    // 休日労働8時間・法定内残業4時間を足しても、相殺後の差額は変わらない
+    const withOther = ot(Object.assign({}, inputs, {
+      'ot-holiday': 8, 'ot-statutory': 4
+    }));
+    const rowsB = withOther.calcBreakdown(withOther.getBaseWage());
+    const diffB = withOther.calcFixedOvertimeDiff(
+      withOther.sumOvertimeOnly(rowsB), 40000);
+
+    assert.strictEqual(diffA, 20938);
+    assert.strictEqual(diffB, 20938, '休日労働・法定内残業が相殺に混ざっている');
+
+    // 一方で全体の合計は増えている（＝入力は効いている）
+    const sum = (rows) => rows.reduce((s, r) => s + r.amount, 0);
+    assert.ok(sum(rowsB) > sum(rowsA));
+
+    // 相殺の対象（時間外のみ）は全体より小さい
+    assert.ok(withOther.sumOvertimeOnly(rowsB) < sum(rowsB));
+  });
+
+  test('本文のケーススタディが計算結果と一致する', () => {
+    const html = readFile('index.html');
+    const has = (s) => assert.ok(html.indexOf(s) >= 0, '本文に「' + s + '」が無い');
+    const yen = (v) => Math.round(v).toLocaleString('en-US');
+
+    const sumOf = (rows) => rows.reduce((s, r) => s + r.amount, 0);
+
+    // ケース1: 月給30万・所定160h、法定外30h・深夜5h・休日8h
+    const c1 = ot({
+      'monthly-salary': 300000, 'monthly-hours': 160,
+      'ot-legal25': 30, 'ot-night': 5, 'ot-holiday': 8
+    });
+    const c1rows = c1.calcBreakdown(c1.getBaseWage());
+    const c1total = sumOf(c1rows);
+    has(yen(c1total) + '円');                                  // 104,626円
+    has(yen(c1total * c1.WAGE_CLAIM_MONTHS) + '円');           // 3,766,536円
+    has(yen(c1rows.reduce((s, r) => s + r.baseAmount, 0)));    // 80,625
+    has(yen(c1rows.reduce((s, r) => s + r.premiumAmount, 0))); // 24,001
+
+    // ケース3: 月給32万のうち通勤1.5万・家族2万・住宅1.5万を除外、法定外30h
+    const c3 = ot({
+      'monthly-salary': 320000, 'monthly-hours': 160, 'ot-legal25': 30,
+      'excl-commute': 15000, 'excl-family': 20000, 'excl-housing': 15000
+    });
+    const c3base = c3.getBaseWage();
+    assert.strictEqual(c3base, 1687.5);
+    const c3total = sumOf(c3.calcBreakdown(c3base));
+    const c3wrong = sumOf(ot({
+      'monthly-salary': 320000, 'monthly-hours': 160, 'ot-legal25': 30
+    }).calcBreakdown(2000));
+    has('1,687.5円');                       // 小数なので yen() では照合できない
+    has(yen(c3total) + '円');               // 63,281円
+    has(yen(c3wrong) + '円');               // 75,000円
+    has(yen(c3wrong - c3total) + '円');     // 11,719円
+    // 本文が主張している過大の割合（約15.6%）が実際に出ること
+    const over = (c3wrong - c3total) / c3wrong * 100;
+    assert.ok(over > 15 && over < 16, '過大の割合が ' + over.toFixed(1) + '% で本文の約15.6%と合わない');
+    has('15.6%');
+    assert.strictEqual(c3.sumAllDeductions(), 50000);
+
+    // ケース4: 月給30万のうち固定残業代4万、法定外30h
+    const c4 = ot({
+      'monthly-salary': 300000, 'monthly-hours': 160, 'ot-legal25': 30,
+      'fixed-ot-amount': 40000
+    });
+    const c4base = c4.getBaseWage();
+    assert.strictEqual(c4base, 1625);
+    const c4total = sumOf(c4.calcBreakdown(c4base));
+    has(yen(c4base) + '円');                // 1,625円
+    has(yen(c4total) + '円');               // 60,938円
+    const c4rows = c4.calcBreakdown(c4base);
+    has(yen(c4.calcFixedOvertimeDiff(c4.sumOvertimeOnly(c4rows), 40000)) + '円'); // 20,938円
+    // 本文が書いている「休日労働8時間は相殺されない」の金額
+    const c4h = ot({
+      'monthly-salary': 300000, 'monthly-hours': 160, 'ot-holiday': 8,
+      'fixed-ot-amount': 40000
+    });
+    const holidayRow = c4h.calcBreakdown(c4h.getBaseWage())
+      .find((r) => r.id === 'ot-holiday');
+    has(yen(holidayRow.amount) + '円');     // 17,550円
+    assert.strictEqual(c4h.sumOvertimeOnly(c4h.calcBreakdown(c4h.getBaseWage())), 0,
+      '休日労働だけなのに相殺の対象が0でない');
+
+    // ケース2: 分母の違い（160h と 173h）
+    const c2a = sumOf(ot({ 'monthly-salary': 300000, 'monthly-hours': 160, 'ot-legal25': 30 })
+      .calcBreakdown(300000 / 160));
+    const c2b = sumOf(ot({ 'monthly-salary': 300000, 'monthly-hours': 173, 'ot-legal25': 30 })
+      .calcBreakdown(300000 / 173));
+    has(yen(c2a) + '円');                   // 70,313円
+    has(yen(c2b) + '円');                   // 65,029円
+    has(yen(c2a - c2b) + '円');             // 5,284円
+    has(yen((c2a - c2b) * 12) + '円');      // 63,408円
+
+    // 年間休日からの逆算が本文の数字と一致
+    const app = ot();
+    has(String(Math.round(app.calcMonthlyAverageHours(120, 8) * 10) / 10) + '時間'); // 163.3時間
+    has(String(app.calcMonthlyAverageHours(125, 7.75)) + '時間');                    // 155時間
+  });
+
+  test('本文が約束している「除外手当を差し引ける」ことが計算に現れる', () => {
+    // 11-30・12-01 で2件続いた「本文は正しいのに計算が死んでいる」型を縛る。
+    // 本文は37条5項・施行規則21条の7種を列挙しているので、
+    // 入力した除外手当が実際に残業代を減らさなければならない。
+    const base = {
+      'monthly-salary': 300000, 'monthly-hours': 160, 'ot-legal25': 30
+    };
+    const sumOf = (app) => app.calcBreakdown(app.getBaseWage())
+      .reduce((s, r) => s + r.amount, 0);
+    const plain = sumOf(ot(base));
+    for (const a of ot().EXCLUDED_ALLOWANCES.concat([{ id: 'fixed-ot-amount', label: '固定残業代' }])) {
+      const withExcl = sumOf(ot(Object.assign({}, base, { [a.id]: 30000 })));
+      assert.ok(withExcl < plain,
+        a.label + '（#' + a.id + '）を入力しても残業代が減らない＝計算に反映されていない');
+    }
+  });
+
+  test('FAQPage 構造化データの質問が全部画面にも出ている', () => {
+    // Google のリッチリザルト要件: FAQPage でマークアップした内容は
+    // そのページに表示されていなければならない。
+    // 本日（2026-12-02）時点で JSON-LD 10問に対し画面の <dt> と
+    // 1問も一致していなかったので、以後ずれないようテストで縛る。
+    const html = readFile('index.html');
+    const ld = html.slice(html.indexOf('"@type": "FAQPage"'));
+    const ldEnd = ld.indexOf('</script>');
+    const questions = [...ld.slice(0, ldEnd).matchAll(/"name": "([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(questions.length >= 10, 'JSON-LD の質問が10問未満');
+
+    const dts = [...html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]);
+    for (const q of questions) {
+      assert.ok(dts.includes(q),
+        'JSON-LD の質問「' + q + '」が画面の <dt> に無い（リッチリザルト要件違反）');
+    }
+  });
+
+  test('除外手当の入力欄とスクリプトの参照先が1対1で対応する', () => {
+    // 12-01 の property-tax-calculator と同じ型の事故（HTML の値と
+    // script.js の参照が一致していない）を防ぐ。
+    const app = ot();
+    const js = readFile('script.js');
+    const html = readFile('index.html');
+    const htmlIds = [...html.matchAll(/id="(excl-[a-z-]+|fixed-ot-amount)"/g)]
+      .map((m) => m[1])
+      .filter((id) => !/^excl-(total-display|total-value|panel)$/.test(id));
+    const jsIds = app.EXCLUDED_ALLOWANCES.map((a) => a.id).concat([app.FIXED_OT_ID]);
+    assert.deepStrictEqual([...htmlIds].sort(), [...jsIds].sort(),
+      'index.html の入力欄と script.js の参照先が一致していない');
+    for (const id of jsIds) {
+      assert.ok(js.indexOf(id) >= 0, 'script.js が #' + id + ' を参照していない');
+    }
+  });
+});
