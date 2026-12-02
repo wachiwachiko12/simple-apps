@@ -106,7 +106,7 @@
       "price": "0",
       "priceCurrency": "JPY"
     },
-    "dateModified": "2026-11-28",
+    "dateModified": "2026-12-03",
     "author": {
       "@type": "Person",
       "name": "Rio",
@@ -127,7 +127,7 @@
     <div class="header-inner">
       <div class="header-icon"><i class="bi bi-heart-pulse-fill"></i></div>
       <h1>産前産後休暇 計算ツール</h1>
-      <p class="header-sub">出産予定日を入力するだけで休業日程・出産手当金・育児休業給付金・社会保険料の免除を自動計算</p>
+      <p class="header-sub">出産予定日を入れるだけで休業日程がわかります。月収を足せば出産手当金・育児休業給付金・社会保険料の免除も試算できます</p>
     </div>
   </header>
 
@@ -142,6 +142,7 @@
       <div class="form-group">
         <label class="form-label" for="due-date">
           <i class="bi bi-calendar3"></i> 出産予定日
+          <span class="field-required">必須</span>
         </label>
         <input type="date" id="due-date" class="form-input" aria-label="出産予定日を入力してください">
       </div>
@@ -152,7 +153,7 @@
           <span style="font-size:0.72rem;font-weight:400;color:var(--muted);margin-left:0.25rem">（任意）</span>
         </label>
         <input type="date" id="actual-date" class="form-input" aria-label="実際の出産日（任意）">
-        <p class="actual-input-hint"><i class="bi bi-info-circle"></i> 入力すると予定日との差分を比較表示します</p>
+        <p class="actual-input-hint"><i class="bi bi-info-circle"></i> 出産後に入力してください。<strong>日程と金額が実際の出産日を基準に計算し直され</strong>、予定日との差も比較表で確認できます</p>
       </div>
 
       <div class="toggle-row">
@@ -165,6 +166,20 @@
           <span class="toggle-slider"></span>
         </label>
       </div>
+
+      <!--
+        ここから下は金額の試算に使う入力（6項目）。
+        日程だけ知りたい方が計算ボタンへ最短で進めるよう、既定では閉じている。
+      -->
+      <button type="button" class="money-toggle" id="money-toggle" aria-expanded="false" aria-controls="money-fields">
+        <span class="money-toggle-text">
+          <span class="money-toggle-main"><i class="bi bi-cash-stack"></i> 金額も試算する（任意）</span>
+          <span class="money-toggle-sub">出産手当金・育児休業給付金・免除される社会保険料</span>
+        </span>
+        <i class="bi bi-chevron-down money-toggle-chevron" aria-hidden="true"></i>
+      </button>
+
+      <div id="money-fields" class="money-fields" hidden>
 
       <div class="form-group">
         <label class="form-label" for="std-monthly">
@@ -276,6 +291,8 @@
         </label>
       </div>
 
+      </div><!-- /#money-fields -->
+
       <button class="btn-calc" id="calc-btn" type="button">
         <i class="bi bi-calculator-fill"></i> 計算する
       </button>
@@ -291,11 +308,65 @@
       <img border="0" width="1" height="1" src="https://www18.a8.net/0.gif?a8mat=4BAITK+2S0UEQ+2M7O+NUMHT" alt="">
     </div>
 
+    <!-- 計算前の案内。結果が出たら JS が隠す -->
+    <div class="card empty-state" id="empty-state">
+      <div class="empty-state-icon"><i class="bi bi-arrow-up-circle"></i></div>
+      <p class="empty-state-title">まだ計算していません</p>
+      <p class="empty-state-text">
+        上の「出産予定日」を選んで<strong>計算する</strong>を押すと、
+        産前・産後休業の開始日と最終日、合計日数がここに出ます。<br>
+        金額も知りたい場合は「<strong>金額も試算する</strong>」を開いて月収を入れてください。
+      </p>
+    </div>
+
     <!-- 計算結果 -->
     <div id="results" class="results-area" hidden>
 
+      <!--
+        サマリーカード。結果カードが6枚あり結論が分散していたため、
+        休業の開始日・最終日・合計日数・金額をページ上部に1枚でまとめる。
+        各タイルは対応する詳細カードへのアンカー。
+      -->
+      <div class="card result-card result-summary" id="card-summary">
+        <div class="result-card-header">
+          <div class="result-icon summary-icon"><i class="bi bi-clipboard2-check-fill"></i></div>
+          <div>
+            <h3>結論（まとめ）</h3>
+            <span class="result-badge summary-badge" id="summary-badge">-</span>
+          </div>
+        </div>
+        <div class="summary-grid">
+          <a class="summary-tile" href="#card-prenatal">
+            <span class="summary-tile-label"><i class="bi bi-play-circle-fill"></i> 産前休業の開始日</span>
+            <span class="summary-tile-value" id="sum-leave-start">-</span>
+            <span class="summary-tile-sub">この日から休める（本人の請求が必要）</span>
+          </a>
+          <a class="summary-tile" href="#card-postnatal">
+            <span class="summary-tile-label"><i class="bi bi-stop-circle-fill"></i> 産後休業の最終日</span>
+            <span class="summary-tile-value" id="sum-leave-end">-</span>
+            <span class="summary-tile-sub" id="sum-leave-end-sub">翌日から育児休業または復職</span>
+          </a>
+          <a class="summary-tile" href="#card-total">
+            <span class="summary-tile-label"><i class="bi bi-arrows-expand"></i> 産休の合計日数</span>
+            <span class="summary-tile-value" id="sum-total-days">-</span>
+            <span class="summary-tile-sub">産前＋出産日＋産後</span>
+          </a>
+          <a class="summary-tile summary-tile-income" id="sum-income-tile" href="#card-benefit">
+            <span class="summary-tile-label"><i class="bi bi-wallet2"></i> 受け取る見込み（合計）</span>
+            <span class="summary-tile-value" id="sum-income">-</span>
+            <span class="summary-tile-sub" id="sum-income-sub">出産手当金＋育児休業給付金</span>
+          </a>
+          <a class="summary-tile summary-tile-exempt" id="sum-exempt-tile" href="#card-exempt">
+            <span class="summary-tile-label"><i class="bi bi-scissors"></i> 引かれなくなる保険料</span>
+            <span class="summary-tile-value" id="sum-exempt">-</span>
+            <span class="summary-tile-sub">受け取る金額ではありません。「受け取る見込み」とは足さないでください</span>
+          </a>
+        </div>
+        <p class="result-note" id="summary-note"><i class="bi bi-info-circle"></i> 各タイルを押すと、下の詳細カードへ移動します</p>
+      </div>
+
       <!-- 産前休暇カード -->
-      <div class="card result-card result-prenatal">
+      <div class="card result-card result-prenatal" id="card-prenatal">
         <div class="result-card-header">
           <div class="result-icon prenatal-icon"><i class="bi bi-calendar-minus-fill"></i></div>
           <div>
@@ -321,7 +392,7 @@
       </div>
 
       <!-- 産後休暇カード -->
-      <div class="card result-card result-postnatal">
+      <div class="card result-card result-postnatal" id="card-postnatal">
         <div class="result-card-header">
           <div class="result-icon postnatal-icon"><i class="bi bi-calendar-plus-fill"></i></div>
           <div>
@@ -347,7 +418,7 @@
       </div>
 
       <!-- 合計期間カード -->
-      <div class="card result-card result-total">
+      <div class="card result-card result-total" id="card-total">
         <div class="result-card-header">
           <div class="result-icon total-icon"><i class="bi bi-bar-chart-steps"></i></div>
           <div>
@@ -369,7 +440,7 @@
       </div>
 
       <!-- 出産手当金カード -->
-      <div class="card result-card result-benefit">
+      <div class="card result-card result-benefit" id="card-benefit">
         <div class="result-card-header">
           <div class="result-icon benefit-icon"><i class="bi bi-cash-coin"></i></div>
           <div>
@@ -399,7 +470,7 @@
       </div>
 
       <!-- 育児休業給付金カード -->
-      <div class="card result-card result-ikuji">
+      <div class="card result-card result-ikuji" id="card-ikuji">
         <div class="result-card-header">
           <div class="result-icon ikuji-icon"><i class="bi bi-piggy-bank-fill"></i></div>
           <div>
@@ -437,7 +508,7 @@
       </div>
 
       <!-- 社会保険料の免除カード -->
-      <div class="card result-card result-exempt">
+      <div class="card result-card result-exempt" id="card-exempt">
         <div class="result-card-header">
           <div class="result-icon exempt-icon"><i class="bi bi-shield-check"></i></div>
           <div>
@@ -572,13 +643,14 @@
 
       <h2>使い方</h2>
       <ol class="howto-steps">
-        <li>「出産予定日」の日付入力欄に予定日を選択します</li>
-        <li>双子・三つ子などの多胎児の場合は「多胎児」トグルをオンにします</li>
-        <li>出産手当金の金額も見たい場合は「標準報酬月額」に<strong>円単位</strong>で金額を入れます（任意）。健康保険の加入が12か月未満の方はトグルもオンにしてください</li>
-        <li>「計算する」ボタンを押すと、産前・産後休暇の開始日・終了日・育児休業開始日と、出産手当金の支給対象日数・日額・総額の目安が表示されます</li>
-        <li>育児休業を取る予定なら「育児休業を取る期間」を選びます。<strong>産休のあと育休を取らずに復職する場合は「育児休業は取らない」</strong>を選んでください</li>
-        <li>免除される社会保険料も見たい場合は「勤務先の都道府県」を選びます（協会けんぽの健康保険料率は都道府県ごとに違います）。40歳以上の方は介護保険料のトグルもオンにしてください</li>
-        <li>出産後は「実際の出産日」を入れると、日程と出産手当金の支給日数が実際の出産日基準で再計算されます</li>
+        <li><strong>日程だけ知りたい場合は、入力は1つだけです。</strong>「出産予定日」に予定日を選び、「計算する」を押してください。産前・産後休業の開始日と終了日、育児休業の開始可能日が出ます</li>
+        <li>双子・三つ子などの多胎児の場合は「多胎児」トグルをオンにします（産前休業が6週間前から14週間前に延びます）</li>
+        <li>結果の先頭に<strong>「結論（まとめ）」</strong>のカードが出ます。休業の開始日・最終日・合計日数が1枚にまとまっているので、まずここだけ見れば足ります。各タイルを押すと、下の詳細カードへ移動します</li>
+        <li><strong>金額も知りたい場合</strong>は、入力欄の下にある「金額も試算する（任意・6項目）」を押して開きます。日程だけ知りたい方の邪魔にならないよう、既定では閉じています</li>
+        <li>開いたら「標準報酬月額」に<strong>円単位</strong>で金額を入れます。これで<strong>出産手当金</strong>と<strong>免除される社会保険料</strong>が出ます。健康保険の加入が12か月未満の方はトグルもオンにしてください</li>
+        <li>「育休前6か月の平均月収」を入れ、「育児休業を取る期間」を選ぶと<strong>育児休業給付金</strong>が出ます。<strong>産休のあと育休を取らずに復職する場合は「育児休業は取らない」</strong>を選んでください</li>
+        <li>免除される保険料の額は都道府県で変わるので、「勤務先の都道府県」を選びます（協会けんぽの健康保険料率は都道府県ごとに違います）。40歳以上の方は介護保険料のトグルもオンにしてください</li>
+        <li>出産後は「実際の出産日」を入れてください。<strong>結果カードとまとめの日付が、予定日ではなく実際の出産日を基準に計算し直されます</strong>（予定日との差は下の比較表で確認できます）</li>
         <li>タイムラインで休業期間全体を視覚的に確認できます</li>
         <li>「結果をコピー」ボタンで計算結果をテキストとしてコピーできます</li>
       </ol>
@@ -1043,7 +1115,7 @@
       </ul>
     </section>
 
-    <p class="page-meta" style="font-size:.8rem;opacity:.75;text-align:center;margin:1.5rem auto 0;padding:0 1rem;line-height:1.7">制作: Keisanlab（Rio）｜最終更新: 2026年11月28日｜<a href="/about.html#method" style="color:inherit;text-decoration:underline">運営者情報と計算の考え方</a></p>
+    <p class="page-meta" style="font-size:.8rem;opacity:.75;text-align:center;margin:1.5rem auto 0;padding:0 1rem;line-height:1.7">制作: Keisanlab（Rio）｜最終更新: 2026年12月3日｜<a href="/about.html#method" style="color:inherit;text-decoration:underline">運営者情報と計算の考え方</a></p>
   </main>
 
   <footer>

@@ -24,6 +24,8 @@
   --ikuji-soft: #eff6ff;
   --exempt: #7c3aed;
   --exempt-soft: #f5f3ff;
+  --summary: #0f172a;
+  --summary-soft: #f1f5f9;
   --bg: #f9f7f4;
   --surface: #ffffff;
   --text: #1a1a2e;
@@ -1337,4 +1339,216 @@ details[open] > .accordion-summary .accordion-icon::after { content: '−'; }
   max-width: 100%;
   height: auto;
   border-radius: 8px;
+}
+
+/* ===== 必須/任意のラベル =====
+   唯一の必須項目（出産予定日）に印が無く、任意の欄だけに「（任意）」が
+   付いていて不統一だったため、必須側にも印を付ける。 */
+.field-required {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.6;
+  padding: 0 0.45rem;
+  margin-left: 0.3rem;
+  border-radius: 100px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  vertical-align: middle;
+}
+
+/* ===== 金額の入力の折りたたみ =====
+   日程だけ知りたい読者が、計算ボタンの前に金額6項目の壁に当たらないようにする。 */
+.money-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.75rem 1rem;
+  margin: 0.25rem 0 1.25rem;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--summary-soft);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.money-toggle:hover,
+.money-toggle:focus-visible {
+  border-color: var(--benefit);
+  background: var(--benefit-soft);
+}
+
+.money-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.money-toggle-main {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.money-toggle-main .bi {
+  color: var(--benefit);
+  margin-right: 0.3rem;
+}
+
+.money-toggle-sub {
+  font-size: 0.76rem;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.money-toggle-chevron {
+  flex-shrink: 0;
+  font-size: 1.05rem;
+  color: var(--muted);
+  transition: transform var(--transition);
+}
+
+.money-toggle[aria-expanded="true"] {
+  margin-bottom: 0.75rem;
+  border-style: solid;
+  border-color: var(--benefit);
+  background: var(--benefit-soft);
+}
+
+.money-toggle[aria-expanded="true"] .money-toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.money-fields[hidden] {
+  display: none;
+}
+
+/* ===== サマリーカード =====
+   結果カード6枚に結論が分散していたため、ページ上部に1枚でまとめる。 */
+.summary-icon {
+  background: var(--summary-soft);
+  color: var(--summary);
+}
+
+.summary-badge {
+  background: var(--summary-soft);
+  color: var(--summary);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.875rem;
+}
+
+.summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 44px;
+  padding: 0.75rem 0.875rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--summary-soft);
+  color: inherit;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: border-color var(--transition), transform var(--transition);
+}
+
+.summary-tile:hover,
+.summary-tile:focus-visible {
+  border-color: var(--summary);
+  transform: translateY(-1px);
+}
+
+.summary-tile-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.summary-tile-value {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--summary);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.summary-tile-sub {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.summary-tile-income {
+  background: var(--benefit-soft);
+}
+
+.summary-tile-income .summary-tile-value {
+  color: var(--benefit);
+}
+
+.summary-tile-income:hover,
+.summary-tile-income:focus-visible {
+  border-color: var(--benefit);
+}
+
+.summary-tile-exempt {
+  background: var(--exempt-soft);
+}
+
+.summary-tile-exempt .summary-tile-value {
+  color: var(--exempt);
+}
+
+.summary-tile-exempt:hover,
+.summary-tile-exempt:focus-visible {
+  border-color: var(--exempt);
+}
+
+/* ===== 計算前の案内 =====
+   出産予定日の自動入力をやめたため、計算前は結果欄が空になる。
+   何をすれば結果が出るのかを、結果が出る場所に置いておく。 */
+.empty-state {
+  text-align: center;
+  padding: 2rem 1.5rem;
+  border: 1.5px dashed var(--border);
+  box-shadow: none;
+}
+
+.empty-state[hidden] {
+  display: none;
+}
+
+.empty-state-icon {
+  font-size: 1.9rem;
+  line-height: 1;
+  color: var(--primary);
+  opacity: 0.55;
+  margin-bottom: 0.6rem;
+}
+
+.empty-state-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 0.35rem;
+}
+
+.empty-state-text {
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.85;
 }

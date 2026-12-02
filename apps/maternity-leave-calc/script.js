@@ -151,6 +151,11 @@ const diffSummaryPill = document.getElementById('diff-summary-pill');
 const diffTableBody   = document.getElementById('diff-table-body');
 const tlActualRow     = document.getElementById('tl-actual-row');
 const tlLegendActual  = document.getElementById('tl-legend-actual');
+const moneyToggle     = document.getElementById('money-toggle');
+const moneyFields     = document.getElementById('money-fields');
+const incomeTile      = document.getElementById('sum-income-tile');
+const exemptTile      = document.getElementById('sum-exempt-tile');
+const emptyState      = document.getElementById('empty-state');
 
 // ===== Date Utilities =====
 
@@ -513,6 +518,47 @@ function calcDiff(dueDateStr, actualDateStr, isMultiple) {
   };
 }
 
+/**
+ * 画面に出す休業日程を1か所で決める。
+ *
+ * 2026-12-03 までは、結果カード1〜3が常に「出産予定日ベース」の日付を出し、
+ * 実際の出産日を入れたときだけ下の差分表に「実際」の列が出る作りだった。
+ * そのため実際の出産日を入れた読者には、カードの日付（予定ベース）と
+ * 差分表の日付（実際ベース）という**2つの答え**が並んでいた。
+ * サマリーカードを足すと3か所目になるので、ここで1本化する。
+ *
+ * 実際の出産日が入っていればそれを採用する（読者が知っている事実のほうが正しい）。
+ * 予定との比較は差分表が引き続き担う。
+ *
+ * @param {object} calc        calculate() の結果（予定ベース）
+ * @param {object|null} actual calcDiff() の結果。実際の出産日が未入力なら null
+ */
+function resolveSchedule(calc, actual) {
+  const src = actual
+    ? {
+        prenatalStart:    actual.prenatalStart,   // 予定日から数えるので actual でも同じ
+        prenatalEnd:      actual.prenatalEnd,     // 実際の出産日
+        prenatalDuration: actual.prenatalDuration,
+        postnatalStart:   actual.postnatalStart,
+        postnatalEnd:     actual.postnatalEnd,
+        ikujiStart:       actual.ikujiStart,
+        isActual:         true
+      }
+    : {
+        prenatalStart:    calc.prenatalStart,
+        prenatalEnd:      calc.dueDate,
+        prenatalDuration: calc.prenatalDays,
+        postnatalStart:   calc.postnatalStart,
+        postnatalEnd:     calc.postnatalEnd,
+        ikujiStart:       calc.ikujiStart,
+        isActual:         false
+      };
+
+  // 合計＝産前 ＋ 出産日の1日 ＋ 産後56日。計算する場所はここだけにする。
+  src.totalDays = src.prenatalDuration + 1 + POSTNATAL_BENEFIT_DAYS;
+  return src;
+}
+
 // ===== Render Diff section =====
 function renderDiff(calcDue, actualResult, diffDays) {
   // Summary pill
@@ -592,38 +638,35 @@ function renderActualTimeline(prenatalDays, diffDays) {
  * @param {object} calc - Result of calculate()
  * @param {boolean} isMultiple
  */
-function renderResults(calc, isMultiple) {
-  const {
-    prenatalStart, dueDate, postnatalStart, postnatalEnd, ikujiStart, prenatalDays
-  } = calc;
-
+function renderResults(calc, isMultiple, sched) {
   // --- Card 1: 産前休暇 ---
   const prenatalBadge = document.getElementById('prenatal-badge');
   prenatalBadge.textContent = isMultiple ? '多胎: 14週間前（98日）' : '単胎: 6週間前（42日）';
 
-  document.getElementById('prenatal-start-date').textContent = formatDate(prenatalStart);
-  document.getElementById('prenatal-end-date').textContent = formatDate(dueDate) + '（出産予定日）';
-  document.getElementById('prenatal-duration').textContent = formatDuration(prenatalDays);
+  document.getElementById('prenatal-start-date').textContent = formatDate(sched.prenatalStart);
+  document.getElementById('prenatal-end-date').textContent =
+    formatDate(sched.prenatalEnd) + (sched.isActual ? '（実際の出産日）' : '（出産予定日）');
+  document.getElementById('prenatal-duration').textContent = formatDuration(sched.prenatalDuration);
 
   // --- Card 2: 産後休暇 ---
-  document.getElementById('postnatal-start-date').textContent = formatDate(postnatalStart) + '（出産翌日）';
-  document.getElementById('postnatal-end-date').textContent = formatDate(postnatalEnd);
+  document.getElementById('postnatal-start-date').textContent = formatDate(sched.postnatalStart) + '（出産翌日）';
+  document.getElementById('postnatal-end-date').textContent = formatDate(sched.postnatalEnd);
   document.getElementById('postnatal-duration').textContent = '8週間（56日間）';
 
   // --- Card 3: 合計 ---
-  const totalDays = prenatalDays + 1 + 56; // 産前 + 出産日 + 産後
-  document.getElementById('total-duration').textContent = `${totalDays}日間`;
-  document.getElementById('ikuji-start-date').textContent = formatDate(ikujiStart);
+  document.getElementById('total-duration').textContent = `${sched.totalDays}日間`;
+  document.getElementById('ikuji-start-date').textContent = formatDate(sched.ikujiStart);
 
   // --- Timeline ---
-  renderTimeline(calc);
+  renderTimeline(calc, sched);
 
   // Hide diff section until actual date is processed
   diffSection.setAttribute('hidden', '');
   tlActualRow.setAttribute('hidden', '');
   tlLegendActual.setAttribute('hidden', '');
 
-  // Show results
+  // Show results（計算前の案内は結果と入れ替える）
+  if (emptyState) emptyState.setAttribute('hidden', '');
   resultsArea.removeAttribute('hidden');
 }
 
@@ -653,7 +696,7 @@ function renderBenefit(prenatalDays, diffDays) {
     dailyEl.textContent = '—';
     totalEl.textContent = '—';
     noteEl.innerHTML = '<i class="bi bi-info-circle"></i> 入力欄に<strong>標準報酬月額</strong>を入れると、1日あたりの支給額と支給総額の目安も表示します。日数は休業した期間が支給対象の範囲に収まっている場合の上限です';
-    return;
+    return { days: days.total, total: null };
   }
 
   const capped = isShort && stdMonthly > SHORT_ENROLLMENT_CAP;
@@ -667,6 +710,8 @@ function renderBenefit(prenatalDays, diffDays) {
     '（1円未満四捨五入）× ' + days.total + '日' +
     (capped ? '。加入期間が12か月未満のため、上限の32万円で計算しています' : '') +
     '。休業中に給与が支払われる場合は、その分が調整されます';
+
+  return { days: days.total, total: daily * days.total };
 }
 
 // ===== Render 育児休業給付金 =====
@@ -706,7 +751,7 @@ function renderIkuji(birthDate) {
     document.getElementById('ikuji-total').textContent        = '—';
     document.getElementById('ikuji-note').innerHTML =
       '<i class="bi bi-info-circle"></i> 「育児休業を取る期間」で期間を選ぶと、育児休業給付金の見込み額を試算します';
-    return;
+    return { takesIkuji: false, total: null };
   }
 
   const leave = calcIkujiLeaveDays(birthDate, untilMonths);
@@ -731,7 +776,7 @@ function renderIkuji(birthDate) {
     lowEl.textContent   = '—';
     totalEl.textContent = '—';
     noteEl.innerHTML = '<i class="bi bi-info-circle"></i> 入力欄に<strong>育休前6か月の平均月収</strong>を入れると、1か月あたりの支給額と総額の目安も表示します。日数は育児休業を途中で切り上げず、就業もしなかった場合の上限です';
-    return;
+    return { takesIkuji: true, untilMonths, total: null };
   }
 
   const atCap   = wage > IKUJI_WAGE_MONTHLY_CAP;
@@ -754,6 +799,8 @@ function renderIkuji(birthDate) {
     '休業中に給与が支払われる場合や就業した日がある場合は減額・不支給になります。' +
     '<strong>出生後休業支援給付金（13%の上乗せ）は含んでいません</strong>';
   noteEl.innerHTML = calcNote;
+
+  return { takesIkuji: true, untilMonths, total: b.total };
 }
 
 // ===== Render 社会保険料の免除 =====
@@ -809,7 +856,7 @@ function renderExemption(prenatalStart, birthDate) {
     monthlyEl.textContent = '—';
     totalEl.textContent   = '—';
     noteEl.innerHTML = '<i class="bi bi-info-circle"></i> 入力欄に<strong>標準報酬月額</strong>を入れると、免除される保険料の額も表示します。月数は休業を途中で切り上げなかった場合のものです';
-    return;
+    return { months: ex.totalMonths, total: null };
   }
 
   healthEl.textContent = yen(ex.monthly.health) +
@@ -825,15 +872,25 @@ function renderExemption(prenatalStart, birthDate) {
     '本人負担は料率の半分です。免除されるのは健康保険と厚生年金の保険料で、' +
     '<strong>住民税は免除されません</strong>（前年の所得に対して課税されるため、休業中も納付が必要です）。' +
     '令和8年4月分から加わる子ども・子育て支援金（0.23％）は本試算に含めていません';
+
+  return { months: ex.totalMonths, total: ex.total };
 }
 
 // ===== Timeline =====
 
 /**
  * Render the visual timeline.
+ *
+ * タイムラインの上段は常に「出産予定日ベース」で、実際の出産日を入れたときに
+ * 下段（#tl-actual-row）が比較用に出る、という2段構成。
+ * そのため実際の出産日を入れると、上段の「産後終了」とサマリーの「最終日」が
+ * 違う日付になる。どちらの基準かを明示して、同じ画面に根拠不明の2つの日付が
+ * 並ばないようにする。
+ *
  * @param {object} calc
+ * @param {object} sched resolveSchedule() の結果
  */
-function renderTimeline(calc) {
+function renderTimeline(calc, sched) {
   const { prenatalStart, dueDate, postnatalEnd, prenatalDays } = calc;
 
   // Set flex values for proportional display
@@ -843,9 +900,10 @@ function renderTimeline(calc) {
   tlPostnatal.style.flex = '56';
 
   // Date labels
+  const suffix = sched && sched.isActual ? '（予定）' : '';
   document.getElementById('tl-date-start').textContent = `産前開始 ${formatDateShort(prenatalStart)}`;
   document.getElementById('tl-date-due').textContent = `出産予定日 ${formatDateShort(dueDate)}`;
-  document.getElementById('tl-date-end').textContent = `産後終了 ${formatDateShort(postnatalEnd)}`;
+  document.getElementById('tl-date-end').textContent = `産後終了${suffix} ${formatDateShort(postnatalEnd)}`;
 
   // Today marker
   renderTodayMarker(calc);
@@ -883,23 +941,33 @@ function renderTodayMarker(calc) {
 
 /**
  * Build the copy text string.
- * @param {object} calc
+ *
+ * 日程は画面と同じ sched（resolveSchedule() の結果）から作る。
+ * ここで calc（出産予定日ベース）を使うと、実際の出産日を入れた読者の
+ * 画面とクリップボードで日付が食い違う。このテキストは人事担当への連絡に
+ * そのまま貼られる出口なので、食い違った側が第三者に届いてしまう。
+ *
+ * @param {object} calc        calculate() の結果（出産予定日そのものを出すために使う）
  * @param {boolean} isMultiple
+ * @param {object} sched       resolveSchedule() の結果
  * @returns {string}
  */
-function buildCopyText(calc, isMultiple) {
-  const { prenatalStart, dueDate, postnatalStart, postnatalEnd, ikujiStart, prenatalDays } = calc;
-  const totalDays = prenatalDays + 1 + 56;
+function buildCopyText(calc, isMultiple, sched) {
   const label = isMultiple ? '多胎（双子・三つ子等）' : '単胎';
   const lines = [
     '【産前産後休暇 計算結果】',
-    `出産予定日: ${formatDatePlain(dueDate)}（${label}）`,
-    '---',
-    `産前休暇: ${formatDatePlain(prenatalStart)} 〜 ${formatDatePlain(dueDate)}（${prenatalDays}日間）`,
-    `産後休暇: ${formatDatePlain(postnatalStart)} 〜 ${formatDatePlain(postnatalEnd)}（56日間）`,
-    `合計休暇: ${totalDays}日間`,
-    `育児休業開始可能日: ${formatDatePlain(ikujiStart)}`
+    `出産予定日: ${formatDatePlain(calc.dueDate)}（${label}）`
   ];
+  if (sched.isActual) {
+    lines.push(`実際の出産日: ${formatDatePlain(sched.prenatalEnd)}（以下はこの日を基準に計算）`);
+  }
+  lines.push(
+    '---',
+    `産前休暇: ${formatDatePlain(sched.prenatalStart)} 〜 ${formatDatePlain(sched.prenatalEnd)}（${sched.prenatalDuration}日間）`,
+    `産後休暇: ${formatDatePlain(sched.postnatalStart)} 〜 ${formatDatePlain(sched.postnatalEnd)}（56日間）`,
+    `合計休暇: ${sched.totalDays}日間`,
+    `育児休業開始可能日: ${formatDatePlain(sched.ikujiStart)}`
+  );
 
   const benefitDays = document.getElementById('benefit-days').textContent;
   const benefitTotal = document.getElementById('benefit-total').textContent;
@@ -952,9 +1020,97 @@ function showCopyMsg() {
   }, 2500);
 }
 
+// ===== Render サマリー =====
+
+/**
+ * 結果の先頭に置くサマリーカードを描画する。
+ *
+ * 結果カードが6枚あり、金額の結論が4〜6枚目に分散していたため、
+ * スマホでは答えに届くまで5〜6画面分のスクロールが必要だった。
+ *
+ * 金額は renderBenefit / renderIkuji / renderExemption が返した値を
+ * そのまま使う（同じ計算を2か所で書くと静かにずれるため）。
+ *
+ * 日程は自分で計算し直さない。resolveSchedule() が決めた値を、
+ * 詳細カード1〜3とまったく同じものとして表示する。
+ * 同じ日付を2か所で別に計算すると静かにずれる。
+ *
+ * @param {boolean} isMultiple 多胎児か
+ * @param {object} sched       resolveSchedule() の結果
+ * @param {{days:number,total:number|null}} benefit  出産手当金
+ * @param {{takesIkuji:boolean,untilMonths?:number,total:number|null}} ikuji 育児休業給付金
+ * @param {{months:number,total:number|null}} exemption 社会保険料の免除
+ */
+function renderSummary(isMultiple, sched, benefit, ikuji, exemption) {
+  const yen = (n) => '¥' + Math.round(n).toLocaleString('ja-JP');
+
+  // --- バッジ: 前提を1行で示す ---
+  const untilLabel = !ikuji.takesIkuji
+    ? '育休なし'
+    : ikuji.untilMonths === 18 ? '育休は1歳6か月まで'
+    : ikuji.untilMonths === 24 ? '育休は2歳まで'
+    : '育休は1歳まで';
+  document.getElementById('summary-badge').textContent =
+    (isMultiple ? '多胎（産前98日）' : '単胎（産前42日）') + ' / ' + untilLabel +
+    (sched.isActual ? ' / 実際の出産日で計算' : '');
+
+  // --- 日程（resolveSchedule の値をそのまま出す） ---
+  document.getElementById('sum-leave-start').textContent = formatDate(sched.prenatalStart);
+  document.getElementById('sum-leave-end').textContent = formatDate(sched.postnatalEnd);
+  document.getElementById('sum-leave-end-sub').textContent = sched.isActual
+    ? '実際の出産日の56日後。翌日から育児休業または復職'
+    : '出産予定日どおりの場合。翌日から育児休業または復職';
+  document.getElementById('sum-total-days').textContent = `${sched.totalDays}日間`;
+
+  // --- 受け取る見込み（出産手当金 ＋ 育児休業給付金） ---
+  // どちらも「受け取るお金」なので足してよい。
+  // 免除される保険料は「払わなくなるお金」なので絶対に足さない（別タイル）。
+  const incomeEl    = document.getElementById('sum-income');
+  const incomeSubEl = document.getElementById('sum-income-sub');
+  const hasBenefit  = benefit.total !== null;
+  const hasIkuji    = ikuji.total !== null;
+
+  if (!hasBenefit && !hasIkuji) {
+    incomeEl.textContent = '—';
+    incomeSubEl.textContent = '押すと入力欄が開きます（月収を入れると表示されます）';
+    incomeTile.dataset.needsInput = '1';
+  } else {
+    delete incomeTile.dataset.needsInput;
+    incomeEl.textContent = yen((benefit.total || 0) + (ikuji.total || 0));
+    // 月額と読み違えられないよう、必ず「何日分の合計か」を添える。
+    // このタイルがページで一番大きい数字になるので、単独で誤読されやすい。
+    const spanOf = (label) => label + '（休業期間の全体での合計）';
+    if (hasBenefit && hasIkuji) {
+      incomeSubEl.textContent = spanOf('出産手当金＋育児休業給付金');
+    } else if (hasBenefit) {
+      incomeSubEl.textContent = ikuji.takesIkuji
+        ? spanOf('出産手当金のみ。育休前の平均月収が未入力')
+        : spanOf('出産手当金のみ。育児休業は取らない');
+    } else {
+      incomeSubEl.textContent = spanOf('育児休業給付金のみ。標準報酬月額が未入力');
+    }
+  }
+
+  // --- 引かれなくなる社会保険料 ---
+  document.getElementById('sum-exempt').textContent =
+    exemption.total !== null ? yen(exemption.total) : '—';
+  if (exemption.total === null) {
+    exemptTile.dataset.needsInput = '1';
+  } else {
+    delete exemptTile.dataset.needsInput;
+  }
+
+  // --- 注記 ---
+  document.getElementById('summary-note').innerHTML =
+    '<i class="bi bi-info-circle"></i> 各タイルを押すと下の詳細カードへ移動します。' +
+    '免除される社会保険料は<strong>受け取る金額ではありません</strong>' +
+    '（給与から引かれなくなる額なので、「受け取る見込み」とは足さないでください）';
+}
+
 // ===== State =====
 let lastCalc = null;
 let lastIsMultiple = false;
+let lastSched = null;
 
 // ===== Event Handlers =====
 
@@ -976,26 +1132,67 @@ function runCalculation() {
 
   lastCalc = calculate(dueDateStr, isMultiple);
   lastIsMultiple = isMultiple;
-  renderResults(lastCalc, isMultiple);
 
-  // Diff section
+  // 実際の出産日が入っていれば、カードもサマリーもその日付で揃える。
+  // 日程を決めるのは resolveSchedule() の1か所だけ。
   let diffDays = 0;
+  let actual = null;
   if (actualDateStr) {
-    const actual = calcDiff(dueDateStr, actualDateStr, isMultiple);
+    actual = calcDiff(dueDateStr, actualDateStr, isMultiple);
     diffDays = actual.diffDays;
-    renderDiff(lastCalc, actual, actual.diffDays);
-    renderActualTimeline(lastCalc.prenatalDays, actual.diffDays);
+  }
+  const sched = resolveSchedule(lastCalc, actual);
+  lastSched = sched;
+
+  renderResults(lastCalc, isMultiple, sched);
+
+  // 予定との比較は差分表が担う（renderResults が差分表を隠すので、その後に描画する）
+  if (actual) {
+    renderDiff(lastCalc, actual, diffDays);
+    renderActualTimeline(lastCalc.prenatalDays, diffDays);
   }
 
   // 出産手当金（支給対象日数は実際の出産日のずれで変わるので差分の後に描画）
-  renderBenefit(lastCalc.prenatalDays, diffDays);
+  const benefit = renderBenefit(lastCalc.prenatalDays, diffDays);
 
   // 育児休業給付金（育休の開始・終了は実際の出産日で決まる）
   const birthDate = actualDateStr ? new Date(actualDateStr + 'T00:00:00') : lastCalc.dueDate;
-  renderIkuji(birthDate);
+  const ikuji = renderIkuji(birthDate);
 
   // 社会保険料の免除（産休・育休の両方の期間から月数を出す）
-  renderExemption(lastCalc.prenatalStart, birthDate);
+  const exemption = renderExemption(lastCalc.prenatalStart, birthDate);
+
+  // サマリーは最後。日程は sched、金額は各カードが返した値をそのまま並べる（再計算しない）
+  renderSummary(isMultiple, sched, benefit, ikuji, exemption);
+}
+
+// ===== 金額の入力の折りたたみ =====
+// 日程だけ知りたい読者が計算ボタンに最短で到達できるよう、既定では閉じている。
+function setMoneyFieldsOpen(open) {
+  moneyToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    moneyFields.removeAttribute('hidden');
+  } else {
+    moneyFields.setAttribute('hidden', '');
+  }
+}
+
+moneyToggle.addEventListener('click', () => {
+  const open = moneyToggle.getAttribute('aria-expanded') === 'true';
+  setMoneyFieldsOpen(!open);
+});
+
+// 金額が「—」のままのタイルを押したときは、詳細カードへ飛ばしても
+// 「入力欄に入れてください」と書いてあるだけなので、入力欄を開いて
+// そこへ連れていく（折りたたんだことで入力欄が見えなくなった分の埋め合わせ）。
+for (const tile of [incomeTile, exemptTile]) {
+  tile.addEventListener('click', (e) => {
+    if (!tile.dataset.needsInput) return;
+    e.preventDefault();
+    setMoneyFieldsOpen(true);
+    stdMonthlyInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    stdMonthlyInput.focus({ preventScroll: true });
+  });
 }
 
 calcBtn.addEventListener('click', () => {
@@ -1045,8 +1242,8 @@ careToggle.addEventListener('change', () => {
 });
 
 copyBtn.addEventListener('click', () => {
-  if (!lastCalc) return;
-  const text = buildCopyText(lastCalc, lastIsMultiple);
+  if (!lastCalc || !lastSched) return;
+  const text = buildCopyText(lastCalc, lastIsMultiple, lastSched);
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(showCopyMsg).catch(() => {
       fallbackCopy(text);
@@ -1077,23 +1274,12 @@ function fallbackCopy(text) {
   document.body.removeChild(ta);
 }
 
-// ===== Set default date to roughly 6 weeks from today =====
-(function setDefaultDate() {
-  const today = new Date();
-  const suggestion = new Date(today);
-  suggestion.setDate(today.getDate() + 7 * 14); // ~14 weeks from today as a neutral default
-  const yyyy = suggestion.getFullYear();
-  const mm = String(suggestion.getMonth() + 1).padStart(2, '0');
-  const dd = String(suggestion.getDate()).padStart(2, '0');
-  dueDateInput.value = `${yyyy}-${mm}-${dd}`;
-})();
-
-// ===== Initialize AdSense =====
-(function initAds() {
-  try {
-    (window.adsbygoogle = window.adsbygoogle || []).push({});
-    (window.adsbygoogle = window.adsbygoogle || []).push({});
-  } catch (e) {
-    // Silent
-  }
-})();
+// 出産予定日の既定値（読み込み時に「今日＋14週」を入れる処理）は 2026-12-03 に削除した。
+//
+// 理由: 読者が選んでいない日付に対して、産前産後の日程・出産手当金・
+// 育児休業給付金・社会保険料の免除までもっともらしく出してしまい、
+// 「既定値のまま計算した人」と「自分の予定日を入れた人」を区別できないため。
+// 空欄のときは runCalculation() が入力欄を強調してフォーカスするので、
+// 未入力の扱いは既にできている。
+//
+// 併せて、参照先の要素が1つも無く何も起きない死んだ初期化コードを削除した。
