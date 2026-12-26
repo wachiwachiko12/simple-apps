@@ -1,21 +1,78 @@
 'use strict';
 
-const JOB_LIMITS = {
-  employee_no_pension: 23000,
-  employee_with_pension: 20000,
-  employee_corp_dc: 12000,
-  civil_servant: 12000,
-  self_employed: 68000,
-  homemaker: 23000,
-};
+/*
+ * 拠出限度額は確定拠出年金法施行令 第36条（拠出限度額）に定められている。
+ * 令和7年政令第442号「国民年金基金令等の一部を改正する政令」
+ * （2025年12月24日公布・2026年12月1日施行）による改正後の額を実装している。
+ *   第1号加入者・第4号加入者 …… 75,000円（国民年金基金の掛金・付加保険料を控除）
+ *   第2号加入者（下記以外）   …… 62,000円
+ *   第2号加入者（企業型DC）   …… 62,000円 − 事業主掛金
+ *   第2号加入者（他制度あり） …… 62,000円 − 他制度掛金相当額（＋事業主掛金）
+ *   第2号加入者（共済）       …… 62,000円 − 共済掛金相当額
+ *   第3号加入者               …… 23,000円
+ * いずれも「零を下回る場合は零」とされている。
+ */
 
-const JOB_LABELS = {
-  employee_no_pension: '会社員（企業年金なし）',
-  employee_with_pension: '会社員（企業年金あり）',
-  employee_corp_dc: '会社員（企業型DC加入）',
-  civil_servant: '公務員',
-  self_employed: '自営業・フリーランス',
-  homemaker: '専業主婦・主夫',
+/** 第2号加入者・第5号加入者の枠（円/月）。施行令36条2〜5号・7〜10号 */
+const LIMIT_BASE_NO2 = 62000;
+/** 第1号加入者・第4号加入者の枠（円/月）。施行令36条1号 */
+const LIMIT_BASE_NO1 = 75000;
+/** 第3号加入者の額（円/月）。施行令36条6号 */
+const LIMIT_BASE_NO3 = 23000;
+/** 掛金の最低額（円/月）と拠出単位。個人型年金規約で定められている */
+const CONTRIB_MIN = 5000;
+const CONTRIB_UNIT = 1000;
+
+/**
+ * 職業種別ごとの限度額の求め方。
+ *
+ * base    枠の額（円/月）
+ * deduct  枠から引く額の決まり方
+ *          'none'  引かない
+ *          'fixed' 告示で定まっている額（fixed に入れてある）
+ *          'input' 読者が勤務先の額を入力する
+ * fixed   deduct が 'fixed' のときの控除額（円/月）
+ * salary  給与所得控除を適用するか（自営業の事業所得には適用されない）
+ */
+const JOB_RULES = {
+  self_employed: {
+    base: LIMIT_BASE_NO1, deduct: 'input', salary: false,
+    label: '自営業・フリーランス（第1号被保険者）',
+    deductLabel: '国民年金基金の掛金・付加保険料（月額）',
+    deductHint: '国民年金基金に加入しておらず付加保険料も納めていない場合は0円のままにしてください。',
+  },
+  employee_none: {
+    base: LIMIT_BASE_NO2, deduct: 'none', salary: true,
+    label: '会社員（企業年金なし）',
+  },
+  employee_dc: {
+    base: LIMIT_BASE_NO2, deduct: 'input', requireAmount: true, salary: true,
+    label: '会社員（企業型DCのみ）',
+    deductLabel: '勤務先の事業主掛金（月額）',
+    deductHint: '企業型DCの加入者サイトに表示されています。分からないときは勤務先に確認してください。',
+  },
+  employee_db: {
+    base: LIMIT_BASE_NO2, deduct: 'input', requireAmount: true, salary: true,
+    label: '会社員（DB・厚生年金基金あり）',
+    deductLabel: '他制度掛金相当額（＋企業型DCの事業主掛金）（月額）',
+    deductHint: '他制度掛金相当額は確定給付企業年金・厚生年金基金の規約に記載されています。企業型DCにも入っている場合は事業主掛金を足した額を入れてください。',
+  },
+  civil_national: {
+    base: LIMIT_BASE_NO2, deduct: 'fixed', fixed: 8000, salary: true,
+    label: '公務員（国家公務員共済）',
+  },
+  civil_local: {
+    base: LIMIT_BASE_NO2, deduct: 'fixed', fixed: 8000, salary: true,
+    label: '公務員（地方公務員共済）',
+  },
+  private_school: {
+    base: LIMIT_BASE_NO2, deduct: 'fixed', fixed: 7000, salary: true,
+    label: '私立学校の教職員（私学共済）',
+  },
+  homemaker: {
+    base: LIMIT_BASE_NO3, deduct: 'none', salary: true,
+    label: '専業主婦（夫）（第3号被保険者）',
+  },
 };
 
 /** 給与所得控除の最低保障額（本則69万円＋令和8年・9年分の特例5万円） */
@@ -26,6 +83,38 @@ const SOCIAL_INSURANCE_RATE = 0.148;
 const RESIDENT_TAX_RATE = 0.10;
 /** 個人住民税の基礎控除（所得税とは別建て） */
 const RESIDENT_BASIC_DEDUCTION = 430000;
+
+/**
+ * 施行令36条の拠出限度額を求める。
+ *
+ * 控除後の額が零を下回る場合は零にする（同条の各号のかっこ書き）。
+ *
+ * @param {string} jobType   JOB_RULES のキー
+ * @param {number} deductYen 枠から引く額（円/月）。'input' の種別でのみ使う
+ * @returns {number|null}    限度額（円/月）。未知の種別なら null
+ */
+function calcContribLimit(jobType, deductYen) {
+  const rule = JOB_RULES[jobType];
+  if (!rule) return null;
+  let deduct = 0;
+  if (rule.deduct === 'fixed') deduct = rule.fixed;
+  else if (rule.deduct === 'input') deduct = Math.max(0, Math.floor(Number(deductYen) || 0));
+  return Math.max(0, rule.base - deduct);
+}
+
+/**
+ * 実際に選べる掛金の上限を求める。
+ *
+ * 掛金は1,000円単位なので、限度額を1,000円未満切り捨てた額が選べる最大になる。
+ * これが最低額5,000円を下回る場合は、その月はiDeCoに拠出できない。
+ *
+ * @param {number} limitYen calcContribLimit の返り値
+ * @returns {number} 選べる上限（円/月）。拠出できない場合は0
+ */
+function calcSelectableMax(limitYen) {
+  const floored = Math.floor(Math.max(0, limitYen) / CONTRIB_UNIT) * CONTRIB_UNIT;
+  return floored >= CONTRIB_MIN ? floored : 0;
+}
 
 function getIncomeTaxRate(taxableIncome) {
   if (taxableIncome <= 1950000)  return { rate: 0.05, deduction: 0 };
@@ -104,14 +193,16 @@ function calcResidentTax(taxableIncome) {
  * 適用されないため、入力値を事業所得そのものとして扱う。
  *
  * @param {number} incomeManyen 年収または事業所得（万円）
- * @param {string} jobType      JOB_LIMITS のキー
+ * @param {string} jobType      JOB_RULES のキー
  * @returns {{income: number, forIncomeTax: number, forResidentTax: number}} 円単位
  */
 function calcTaxBases(incomeManyen, jobType) {
   const gross = Math.max(0, incomeManyen) * 10000;
-  const netIncome = jobType === 'self_employed'
-    ? gross                                    // 事業所得。給与所得控除は適用されない
-    : gross - calcSalaryDeduction(gross);      // 給与所得
+  const rule = JOB_RULES[jobType];
+  const useSalaryDeduction = rule ? rule.salary : true;
+  const netIncome = useSalaryDeduction
+    ? gross - calcSalaryDeduction(gross)       // 給与所得
+    : gross;                                   // 事業所得。給与所得控除は適用されない
   const socialIns = Math.min(gross * SOCIAL_INSURANCE_RATE, netIncome);
   const afterSocial = Math.max(0, netIncome - socialIns);
   return {
@@ -128,7 +219,7 @@ function calcTaxBases(incomeManyen, jobType) {
  * こうすると課税所得が0の人は節税額も0になり、税率の境界をまたぐ場合も正しくなる。
  *
  * @param {number} incomeManyen 年収または事業所得（万円）
- * @param {string} jobType      JOB_LIMITS のキー
+ * @param {string} jobType      JOB_RULES のキー
  * @param {number} annualContrib 年間掛金（円）
  * @returns {number} 年間節税額（円）
  */
@@ -155,44 +246,194 @@ function calcRetirementDeduction(years) {
 }
 
 let growthChart = null;
+/** 計算ボタンを一度押したか。押したあとは入力の変更で引き直す */
+let calcRequested = false;
 
+/** 選択中の職業種別。未知の値が来ても既定へ戻せるようにしておく */
+function currentJobType() {
+  const v = document.getElementById('jobType').value;
+  return Object.prototype.hasOwnProperty.call(JOB_RULES, v) ? v : 'employee_none';
+}
+
+/**
+ * 控除額の入力欄の状態を読む。
+ *
+ * `requireAmount` の種別（企業型DCのみ・DB等あり）では、勤務先の掛金が
+ * 制度上必ず存在する。空欄や0円のままでは上限が決まらないので、
+ * 「枠の満額」を上限として出してはいけない（読者に有利な側にずれる）。
+ *
+ * @param {object} rule JOB_RULES の1件
+ * @returns {{needsInput: boolean, deduct: number, unknown: boolean}}
+ */
+function readDeductInput(rule) {
+  const needsInput = rule.deduct === 'input';
+  if (rule.deduct === 'fixed') return { needsInput: false, deduct: rule.fixed, unknown: false };
+  if (!needsInput) return { needsInput: false, deduct: 0, unknown: false };
+
+  const el = document.getElementById('otherContrib');
+  const raw = el ? String(el.value).trim() : '';
+  const entered = raw === '' ? null : Math.max(0, Math.floor(Number(raw) || 0));
+  const unknown = !!rule.requireAmount && (entered === null || entered === 0);
+  return { needsInput: true, deduct: entered || 0, unknown };
+}
+
+/**
+ * 職業種別に応じて控除額の入力欄を出し入れし、掛金の上限を引き直す。
+ */
 function updateLimits() {
-  const jobType = document.getElementById('jobType').value;
-  const limit = JOB_LIMITS[jobType];
-  document.getElementById('limit-hint').textContent = `掛金上限：月${limit.toLocaleString()}円`;
-  document.getElementById('max-badge').textContent = `上限 ${limit.toLocaleString()}円`;
-  document.getElementById('monthlySlider').max = limit;
-  document.getElementById('monthlyContrib').max = limit;
-  document.getElementById('slider-max-label').textContent = limit.toLocaleString() + '円';
-  const current = parseInt(document.getElementById('monthlyContrib').value);
-  if (current > limit) {
-    document.getElementById('monthlyContrib').value = limit;
-    document.getElementById('monthlySlider').value = limit;
+  const jobType = currentJobType();
+  const rule = JOB_RULES[jobType];
+
+  // 控除額の入力欄は、必要な種別のときだけ出す
+  const field = document.getElementById('other-contrib-field');
+  const needsInput = rule.deduct === 'input';
+  field.hidden = !needsInput;
+  if (needsInput) {
+    document.getElementById('other-contrib-label-text').textContent = rule.deductLabel;
+    document.getElementById('other-contrib-hint').textContent = rule.deductHint;
   }
+
+  const st = readDeductInput(rule);
+  const limit = calcContribLimit(jobType, st.deduct);
+  const max = calcSelectableMax(limit);
+  // 勤務先の掛金が分からない状態と、引いた結果5,000円に届かない状態は
+  // どちらも「この条件では結果を出せない」。理由だけ書き分ける。
+  const blocked = st.unknown || max === 0;
+
+  const warn = document.getElementById('deduct-zero-warning');
+  warn.hidden = !st.unknown;
+
+  // 枠と控除の内訳を見せる。控除があるのに結果だけ出すと、
+  // 読者が自分の上限がなぜその額になったのかを確かめられない。
+  let hint;
+  if (st.unknown) {
+    hint = '拠出限度額：企業年金等と合算した枠は月' + rule.base.toLocaleString()
+      + '円です。そこから勤務先の掛金額を引いた残りがiDeCoの上限になります。'
+      + 'すぐ下の欄に勤務先の掛金額を入力してください。';
+  } else {
+    hint = st.deduct > 0 || rule.base === LIMIT_BASE_NO2
+      ? '拠出限度額：企業年金等と合算した枠 月' + rule.base.toLocaleString() + '円'
+      : '拠出限度額：月' + rule.base.toLocaleString() + '円';
+    if (st.deduct > 0) {
+      hint += ' − 控除' + st.deduct.toLocaleString() + '円 ＝ 月' + limit.toLocaleString() + '円';
+    }
+    if (max === 0) {
+      hint += '（1,000円単位の最低額5,000円に届かないため、iDeCoには拠出できません）';
+    } else if (max !== limit) {
+      hint += '（1,000円単位なので選べるのは月' + max.toLocaleString() + '円まで）';
+    }
+  }
+  document.getElementById('limit-hint').textContent = hint;
+
+  const sliderMax = Math.max(CONTRIB_MIN, max);
+  document.getElementById('max-badge').textContent =
+    st.unknown ? '上限は未確定' : max === 0 ? '拠出できません' : '上限 ' + max.toLocaleString() + '円';
+
+  const slider = document.getElementById('monthlySlider');
+  const number = document.getElementById('monthlyContrib');
+  slider.max = sliderMax;
+  number.max = sliderMax;
+  // 上限が未確定のときは、スライダーの右端に額を出さない。
+  // バッジが「未確定」なのに具体的な額が並ぶと、どちらが答えか分からなくなる。
+  document.getElementById('slider-max-label').textContent =
+    blocked ? '—' : max.toLocaleString() + '円';
+
+  // 計算できない間は掛金を書き換えない。書き換えると、入力を訂正して
+  // 上限が戻っても掛金だけが最低額のまま残る。
+  if (!blocked) {
+    const current = parseInt(number.value, 10);
+    if (!(current > 0) || current > sliderMax) number.value = sliderMax;
+    slider.value = number.value;
+  }
+
+  // 上限が決まらない／拠出できない条件で節税額を出すと、
+  // 実行できない前提の数字を読者が持ち帰ることになる。入力と計算をまとめて止める。
+  slider.disabled = blocked;
+  number.disabled = blocked;
+  document.getElementById('calc-btn').disabled = blocked;
+  document.getElementById('calc-btn-label').textContent =
+    blocked ? '上限が決まると計算できます' : '節税額を計算する';
+
+  const notice = document.getElementById('limit-blocked');
+  notice.hidden = !blocked;
+  notice.textContent = st.unknown
+    ? '勤務先の掛金額が分からないと、あなたの拠出限度額は決まりません。'
+      + '上の欄に金額を入力してください（0円のままでは計算しません）。'
+    : '控除後の拠出限度額が掛金の最低額5,000円に届かないため、'
+      + 'この条件ではiDeCoに拠出できません。勤務先の掛金額をご確認ください。';
+
+  // 入力が変わって結果が出せなくなったなら、前の結果を画面に残してはいけない。
+  if (blocked) {
+    hideResult();
+    document.getElementById('input-error').hidden = true;
+  }
+}
+
+/** 表示済みの結果を消す。入力と矛盾した古い数字が残らないようにする */
+function hideResult() {
+  document.getElementById('result-section').style.display = 'none';
+}
+
+/** 計算ボタンを押したあとは、入力を変えたらその場で引き直す（計算できない条件の間は何もしない） */
+function recalcIfRequested() {
+  if (calcRequested && !document.getElementById('calc-btn').disabled) calculate(false);
 }
 
 function syncSlider() {
   const slider = document.getElementById('monthlySlider');
   document.getElementById('monthlyContrib').value = slider.value;
+  recalcIfRequested();
 }
 
 function syncInput() {
   const input = document.getElementById('monthlyContrib');
-  const limit = parseInt(document.getElementById('monthlySlider').max);
-  const val = Math.min(parseInt(input.value) || 5000, limit);
+  const limit = parseInt(document.getElementById('monthlySlider').max, 10);
+  const val = Math.min(parseInt(input.value, 10) || CONTRIB_MIN, limit);
   input.value = val;
   document.getElementById('monthlySlider').value = val;
+  recalcIfRequested();
 }
 
-function calculate() {
+/**
+ * 職業種別が変わったときに、控除額の入力をいったん空にする。
+ *
+ * 同じ欄が「事業主掛金」「他制度掛金相当額」「国民年金基金の掛金」と
+ * 意味を変えるため、前の種別で入れた額をそのまま引き継ぐと
+ * 別の制度の金額として黙って計算に入る。
+ */
+function onJobTypeChange() {
+  document.getElementById('otherContrib').value = '';
+  updateLimits();
+  recalcIfRequested();
+}
+
+/**
+ * 試算を実行して結果を描く。
+ * @param {boolean} scroll 結果欄まで画面を送るか（ボタン押下時のみ true）
+ */
+function calculate(scroll) {
+  if (scroll) calcRequested = true;
   const income = parseFloat(document.getElementById('income').value) || 0;
-  const monthly = parseInt(document.getElementById('monthlyContrib').value) || 0;
-  const period = parseInt(document.getElementById('period').value) || 0;
+  const monthly = parseInt(document.getElementById('monthlyContrib').value, 10) || 0;
+  const period = parseInt(document.getElementById('period').value, 10) || 0;
   const rate = parseFloat(document.getElementById('returnRate').value) || 0;
 
-  if (income <= 0 || monthly <= 0 || period <= 0) return;
+  // 無言で何も起きないと、読者はツールが壊れていると受け取る。
+  // どの欄が足りないかを名指しする。
+  const missing = [];
+  if (income <= 0) missing.push('年収（税込）');
+  if (monthly <= 0) missing.push('月々の掛金');
+  if (period <= 0) missing.push('積立期間');
+  const err = document.getElementById('input-error');
+  if (missing.length) {
+    err.hidden = false;
+    err.textContent = missing.join('・') + ' を入力してください。';
+    hideResult();
+    return;
+  }
+  err.hidden = true;
 
-  const jobType = document.getElementById('jobType').value;
+  const jobType = currentJobType();
   const annualContrib = monthly * 12;
   const annualTaxSaving = calcAnnualTaxSaving(income, jobType, annualContrib);
   // 掛金に対してどれだけ税が減るかの割合。課税所得が0なら0%になる。
@@ -226,6 +467,21 @@ function calculate() {
   document.getElementById('bar-principal').style.width = (principal / barTotal * 100) + '%';
   document.getElementById('bar-gain').style.width = (gain / barTotal * 100) + '%';
 
+  // 結果が「どの入力に対する答えか」を結果の先頭に書く。
+  // これが無いと、入力を変えたときに古い結果かどうかを読者が見分けられない。
+  const rule = JOB_RULES[jobType];
+  const st = readDeductInput(rule);
+  const limit = calcContribLimit(jobType, st.deduct);
+  let limitText = rule.label + '／拠出限度額 月' + limit.toLocaleString() + '円';
+  if (st.deduct > 0) {
+    limitText += '（枠' + rule.base.toLocaleString() + '円 − 控除' + st.deduct.toLocaleString() + '円）';
+  }
+  limitText += '／年収 ' + income.toLocaleString() + '万円'
+    + '／掛金 月' + monthly.toLocaleString() + '円'
+    + '／' + period + '年間'
+    + '／利回り 年' + rate + '%';
+  document.getElementById('limit-summary').textContent = limitText;
+
   const lumpsumDeduction = calcRetirementDeduction(period);
   document.getElementById('lumpsum-deduction').textContent = '¥' + lumpsumDeduction.toLocaleString();
   document.getElementById('annuity-deduction').textContent = '公的年金等控除が適用';
@@ -233,9 +489,10 @@ function calculate() {
   renderChart(period, monthly, monthlyRate);
 
   document.getElementById('result-section').style.display = '';
-  // 広告は結果の直前にある。そこへスクロールすると広告→結果の順で画面に入る
-  const scrollTo = document.getElementById('ad-slot') || document.getElementById('result-section');
-  scrollTo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll) {
+    const target = document.getElementById('ad-slot') || document.getElementById('result-section');
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function renderChart(period, monthly, monthlyRate) {
@@ -256,8 +513,15 @@ function renderChart(period, monthly, monthlyRate) {
     gains.push(Math.round((assets - p) / 10000));
   }
 
+  // 引き直しのたびに作り直すと、スライダー操作中にグラフが点滅する。
+  if (growthChart) {
+    growthChart.data.labels = labels;
+    growthChart.data.datasets[0].data = principals;
+    growthChart.data.datasets[1].data = gains;
+    growthChart.update('none');
+    return;
+  }
   const ctx = document.getElementById('growthChart').getContext('2d');
-  if (growthChart) growthChart.destroy();
   growthChart = new Chart(ctx, {
     type: 'bar',
     data: {
@@ -280,9 +544,18 @@ function renderChart(period, monthly, monthlyRate) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('jobType').addEventListener('change', updateLimits);
+  document.getElementById('jobType').addEventListener('change', onJobTypeChange);
+  document.getElementById('otherContrib').addEventListener('input', () => {
+    updateLimits();
+    recalcIfRequested();
+  });
   document.getElementById('monthlySlider').addEventListener('input', syncSlider);
   document.getElementById('monthlyContrib').addEventListener('input', syncInput);
-  document.getElementById('calc-btn').addEventListener('click', calculate);
+  // 結果を出したあとは、残りの入力を変えてもその場で引き直す。
+  // 初回だけボタンを押させる（結果が出る前に結果欄を空で見せないため）。
+  for (const id of ['income', 'period', 'returnRate']) {
+    document.getElementById(id).addEventListener('input', recalcIfRequested);
+  }
+  document.getElementById('calc-btn').addEventListener('click', () => calculate(true));
   updateLimits();
 });

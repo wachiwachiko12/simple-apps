@@ -858,15 +858,15 @@ describe('ideco-simulator: 令和8年分の控除・節税額・退職所得控�
   test('課税所得が0なら節税額も0', () => {
     // 税率を掛ける実装だと、課税所得0の人にも節税額が出てしまっていた。
     const a = app();
-    const bases = a.calcTaxBases(100, 'employee_no_pension');
+    const bases = a.calcTaxBases(100, 'employee_none');
     assert.strictEqual(bases.forIncomeTax, 0, '年収100万円の所得税課税所得が0でない');
-    assert.strictEqual(a.calcAnnualTaxSaving(100, 'employee_no_pension', 276000), 0);
+    assert.strictEqual(a.calcAnnualTaxSaving(100, 'employee_none', 276000), 0);
   });
 
   test('節税額は年間掛金を超えない', () => {
     const f = app().calcAnnualTaxSaving;
     for (const man of [100, 200, 300, 500, 800, 1200, 2000, 5000]) {
-      const saving = f(man, 'employee_no_pension', 276000);
+      const saving = f(man, 'employee_none', 276000);
       assert.ok(saving <= 276000, man + '万円で節税額が年間掛金を超えた');
       assert.ok(saving >= 0, man + '万円で節税額が負になった');
     }
@@ -879,7 +879,7 @@ describe('ideco-simulator: 令和8年分の控除・節税額・退職所得控�
     const f = app().calcAnnualTaxSaving;
     for (let man = 0; man <= 2000; man += 20) {
       assert.ok(
-        f(man + 20, 'employee_no_pension', 276000) >= f(man, 'employee_no_pension', 276000) - 100,
+        f(man + 20, 'employee_none', 276000) >= f(man, 'employee_none', 276000) - 100,
         man + '万円の前後で節税額が減った'
       );
     }
@@ -899,18 +899,365 @@ describe('ideco-simulator: 令和8年分の控除・節税額・退職所得控�
     // 事業所得に給与所得控除を重ねると課税所得を過小評価してしまう
     const a = app();
     const self = a.calcTaxBases(500, 'self_employed');
-    const employee = a.calcTaxBases(500, 'employee_no_pension');
+    const employee = a.calcTaxBases(500, 'employee_none');
     assert.strictEqual(self.income, 5000000, '自営業の合計所得が入力額と一致しない');
     assert.ok(employee.income < self.income, '給与所得者の所得が自営業より小さくなっていない');
   });
 
   test('住民税は所得税とは別の基礎控除で計算する', () => {
     // 所得税の基礎控除（最大104万円）を住民税に流用すると住民税を過小評価する
-    const bases = app().calcTaxBases(500, 'employee_no_pension');
+    const bases = app().calcTaxBases(500, 'employee_none');
     assert.ok(
       bases.forResidentTax > bases.forIncomeTax,
       '住民税の課税所得が所得税の課税所得を上回っていない（基礎控除43万円が効いていない）'
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 拠出限度額は確定拠出年金法施行令 第36条（拠出限度額）に定められている。
+// 令和7年政令第442号（2025-12-24公布・2026-12-01施行）による改正後の額。
+// 一次資料:
+//   https://laws.e-gov.go.jp/law/413CO0000000248  第36条
+//   https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/nenkin/kyoshutsu/ideco.html
+//     （他制度掛金相当額の告示: 国家公務員共済8,000 / 地方公務員共済8,000 /
+//       私学共済7,000 / 石炭鉱業年金基金9,000）
+//
+// 改正前は職業ごとの固定値（23,000 / 20,000 / 12,000 / 68,000）だったので、
+// 「定数が旧値のまま残っていないこと」も不変条件として固定する。
+describe('ideco-simulator: 拠出限度額（施行令36条・2026-12-01施行）', () => {
+  const app = () => loadApp('ideco-simulator');
+
+  test('枠の額が施行令36条の3区分と一致する', () => {
+    const a = app();
+    assert.strictEqual(a.LIMIT_BASE_NO1, 75000, '第1号加入者の枠が75,000円でない');
+    assert.strictEqual(a.LIMIT_BASE_NO2, 62000, '第2号加入者の枠が62,000円でない');
+    assert.strictEqual(a.LIMIT_BASE_NO3, 23000, '第3号加入者の額が23,000円でない');
+  });
+
+  test('改正前の旧上限がどの職業種別にも残っていない', () => {
+    // 68,000（第1号）・20,000（企業型DC）・12,000（DB・公務員）は改正前の額。
+    // 定数の差し替え漏れを捕まえる。
+    const a = app();
+    const old = [68000, 20000, 12000];
+    for (const key of Object.keys(a.JOB_RULES)) {
+      const limit = a.calcContribLimit(key, 0);
+      assert.ok(
+        !old.includes(limit),
+        key + ' の控除なしの限度額が改正前の値（' + limit + '円）になっている'
+      );
+    }
+  });
+
+  test('企業年金のない会社員は月62,000円', () => {
+    assert.strictEqual(app().calcContribLimit('employee_none', 0), 62000);
+  });
+
+  test('自営業は月75,000円から国民年金基金の掛金を引く', () => {
+    const f = app().calcContribLimit;
+    assert.strictEqual(f('self_employed', 0), 75000);
+    assert.strictEqual(f('self_employed', 20000), 55000);
+    assert.strictEqual(f('self_employed', 400), 74600); // 付加保険料のみ
+  });
+
+  test('第3号被保険者は23,000円で据え置き（控除もしない）', () => {
+    const f = app().calcContribLimit;
+    assert.strictEqual(f('homemaker', 0), 23000);
+    // deduct が 'none' の種別は、入力値が来ても枠から引かない
+    assert.strictEqual(f('homemaker', 10000), 23000);
+    assert.strictEqual(f('employee_none', 10000), 62000);
+  });
+
+  test('企業型DC・DBは62,000円から入力額を引く', () => {
+    const f = app().calcContribLimit;
+    assert.strictEqual(f('employee_dc', 0), 62000);
+    assert.strictEqual(f('employee_dc', 30000), 32000);
+    assert.strictEqual(f('employee_db', 17500), 44500);
+  });
+
+  test('公務員・私学共済は告示の額を自動で引く', () => {
+    // 読者の入力ではなく告示の額を使う。入力値が来ても無視する。
+    const f = app().calcContribLimit;
+    assert.strictEqual(f('civil_national', 0), 54000);  // 62,000 − 8,000
+    assert.strictEqual(f('civil_local', 0), 54000);     // 62,000 − 8,000
+    assert.strictEqual(f('private_school', 0), 55000);  // 62,000 − 7,000
+    assert.strictEqual(f('civil_local', 50000), 54000, '公務員の控除額が入力値で上書きされた');
+  });
+
+  test('控除後の額が零を下回る場合は零にする', () => {
+    // 施行令36条の各号のかっこ書き「当該額が零を下回る場合には、零とする」
+    const f = app().calcContribLimit;
+    assert.strictEqual(f('employee_dc', 62000), 0);
+    assert.strictEqual(f('employee_dc', 100000), 0);
+    assert.strictEqual(f('self_employed', 999999), 0);
+  });
+
+  test('限度額は控除額に対して単調非増加', () => {
+    const f = app().calcContribLimit;
+    for (const key of ['employee_dc', 'employee_db', 'self_employed']) {
+      for (let d = 0; d <= 90000; d += 1000) {
+        assert.ok(
+          f(key, d + 1000) <= f(key, d),
+          key + ' で控除額' + d + '円の前後に限度額が増えた'
+        );
+      }
+    }
+  });
+
+  test('選べる上限は1,000円未満を切り捨てる', () => {
+    const f = app().calcSelectableMax;
+    assert.strictEqual(f(62000), 62000);
+    assert.strictEqual(f(44500), 44000);
+    assert.strictEqual(f(54000), 54000);
+    assert.strictEqual(f(5999), 5000);
+  });
+
+  test('控除後が最低額5,000円に届かないときは拠出できない（0を返す）', () => {
+    const a = app();
+    assert.strictEqual(a.CONTRIB_MIN, 5000);
+    assert.strictEqual(a.calcSelectableMax(5000), 5000);
+    assert.strictEqual(a.calcSelectableMax(4999), 0);
+    assert.strictEqual(a.calcSelectableMax(0), 0);
+    // 事業主掛金が58,000円なら限度額4,000円で、拠出できない
+    assert.strictEqual(a.calcSelectableMax(a.calcContribLimit('employee_dc', 58000)), 0);
+  });
+
+  test('未知の職業種別には null を返す（黙って0を返さない）', () => {
+    // 旧実装は index.html の option 値と JOB_LIMITS のキーが一致しておらず、
+    // DB型・その他企業年金・専業主婦を選ぶと undefined を参照して例外になっていた。
+    assert.strictEqual(app().calcContribLimit('employee_no_pension', 0), null);
+    assert.strictEqual(app().calcContribLimit('housewife', 0), null);
+  });
+
+  test('画面の職業種別セレクトと JOB_RULES のキーが1対1で一致する', () => {
+    // 選択肢の value と分岐の値がずれていたのが旧実装の不具合そのものなので、
+    // 両方の集合をテストで縛る（2026-12-01 の point ④）。
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(
+      path.resolve(__dirname, '..', '..', '..', 'apps', 'ideco-simulator', 'index.html'), 'utf8'
+    );
+    const select = html.slice(
+      html.indexOf('<select id="jobType">'),
+      html.indexOf('</select>', html.indexOf('<select id="jobType">'))
+    );
+    const values = [...select.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]).sort();
+    const keys = Object.keys(app().JOB_RULES).sort();
+    assert.deepStrictEqual(values, keys, '画面の選択肢と JOB_RULES のキーが食い違っている');
+  });
+
+  test('自営業だけ給与所得控除を適用しない', () => {
+    const a = app();
+    for (const key of Object.keys(a.JOB_RULES)) {
+      assert.strictEqual(
+        a.JOB_RULES[key].salary, key !== 'self_employed',
+        key + ' の給与所得控除の扱いが職業種別と合っていない'
+      );
+    }
+    const self = a.calcTaxBases(500, 'self_employed');
+    const employee = a.calcTaxBases(500, 'employee_none');
+    assert.strictEqual(self.income, 5000000, '自営業の合計所得が入力額と一致しない');
+    assert.ok(employee.income < self.income, '給与所得者の所得が自営業より小さくなっていない');
+  });
+
+  test('本文の改正前後の対比表が実装と一致する', () => {
+    // 「本文は正しいのに計算が追いついていない」型を本文の側から縛る。
+    const a = app();
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(
+      path.resolve(__dirname, '..', '..', '..', 'apps', 'ideco-simulator', 'index.html'), 'utf8'
+    );
+    const expected = [
+      ['75,000円', a.calcContribLimit('self_employed', 0)],
+      ['62,000円', a.calcContribLimit('employee_none', 0)],
+      ['54,000円', a.calcContribLimit('civil_local', 0)],
+      ['55,000円', a.calcContribLimit('private_school', 0)],
+    ];
+    for (const [text, value] of expected) {
+      assert.ok(html.includes(text), '本文に「' + text + '」が無い');
+      assert.strictEqual(
+        value.toLocaleString('en-US') + '円', text,
+        '本文の「' + text + '」が計算結果と食い違っている'
+      );
+    }
+    // 旧上限を本文に残したまま改正の説明だけ足すと読者が取り違える。
+    // 対比表の「改正前」列には残るので、改正後を説明する地の文に出ていないことを見る。
+    assert.ok(
+      !html.includes('最大月68,000円'),
+      '本文に改正前の「最大月68,000円」が残っている'
+    );
+  });
+
+  test('企業型DC・DBだけ勤務先の掛金額の入力を必須にしている', () => {
+    // 事業主掛金は制度上必ず存在するので、0円のままの62,000円を
+    // 上限として出してはいけない（読者に有利な側にずれる）。
+    // 一方で自営業の国民年金基金は0円が正当な値なので必須にしない。
+    const rules = app().JOB_RULES;
+    const required = Object.keys(rules).filter((k) => rules[k].requireAmount);
+    assert.deepStrictEqual(required.sort(), ['employee_db', 'employee_dc']);
+    assert.ok(!rules.self_employed.requireAmount, '自営業で入力を必須にしている');
+  });
+
+  test('控除額が必須の種別は、未入力・0円のとき上限を確定させない', () => {
+    // 画面側の分岐（readDeductInput の unknown）が、必須の種別でだけ立つこと。
+    const a = loadApp('ideco-simulator', {});
+    const st0 = a.readDeductInput(a.JOB_RULES.employee_dc);
+    assert.strictEqual(st0.unknown, true, '企業型DCで未入力なのに上限を確定させた');
+
+    const b = loadApp('ideco-simulator', { otherContrib: '0' });
+    assert.strictEqual(b.readDeductInput(b.JOB_RULES.employee_dc).unknown, true, '0円で上限を確定させた');
+
+    const c = loadApp('ideco-simulator', { otherContrib: '20000' });
+    const st2 = c.readDeductInput(c.JOB_RULES.employee_dc);
+    assert.strictEqual(st2.unknown, false);
+    assert.strictEqual(st2.deduct, 20000);
+
+    // 自営業は0円でも確定する（国民年金基金に入っていない人が多数）
+    const d = loadApp('ideco-simulator', {});
+    assert.strictEqual(d.readDeductInput(d.JOB_RULES.self_employed).unknown, false);
+    // 控除なしの種別も当然確定する
+    assert.strictEqual(d.readDeductInput(d.JOB_RULES.employee_none).unknown, false);
+    assert.strictEqual(d.readDeductInput(d.JOB_RULES.civil_local).deduct, 8000);
+  });
+
+  test('calculate は scroll 引数を取り、自動再計算では画面を送らない', () => {
+    // 結果表示後に入力を変えるたびスクロールすると操作できなくなる。
+    // ボタン押下（true）と自動再計算（false）を呼び出し側で区別している。
+    const fs = require('fs');
+    const path = require('path');
+    const js = fs.readFileSync(path.resolve(
+      __dirname, '..', '..', '..', 'apps', 'ideco-simulator', 'script.js'), 'utf8');
+    assert.match(js, /function calculate\(scroll\)/, 'calculate が scroll 引数を取っていない');
+    assert.match(js, /if \(scroll\)/, 'scroll の分岐が無い');
+    assert.match(js, /calculate\(true\)/, 'ボタンが calculate(true) を呼んでいない');
+    assert.match(js, /if \(calcRequested && [^\n]*calculate\(false\)/, '自動再計算が calculate(false) でない');
+    // 上限が決まらない条件では前の結果を消す
+    assert.match(js, /if \(blocked\) \{\s*hideResult\(\);/, 'blocked のとき結果を消していない');
+  });
+
+  test('入力を空にして入れ直すと結果が戻り、エラーも消える', () => {
+    const a = loadApp('ideco-simulator', {
+      jobType: 'employee_none', income: '500', monthlyContrib: '20000', period: '30', returnRate: '3',
+    });
+    const el = (id) => a.__getElement(id);
+    a.updateLimits();
+    a.calculate(true);
+    assert.strictEqual(el('result-section').style.display, '');
+    el('income').value = '';
+    a.recalcIfRequested();
+    assert.strictEqual(el('result-section').style.display, 'none');
+    assert.strictEqual(el('input-error').hidden, false);
+    el('income').value = '800';
+    a.recalcIfRequested();
+    assert.strictEqual(el('result-section').style.display, '', '入れ直しても結果が戻らない');
+    assert.strictEqual(el('input-error').hidden, true, 'エラー文が残っている');
+  });
+
+  test('控除額を訂正したら掛金が元の額のまま残り、拠出不可の間は結果を出さない', () => {
+    const a = loadApp('ideco-simulator', {
+      jobType: 'employee_db', otherContrib: '8000', income: '500',
+      monthlyContrib: '50000', period: '30', returnRate: '3',
+    });
+    const el = (id) => a.__getElement(id);
+    a.updateLimits();
+    a.calculate(true);
+    el('otherContrib').value = '58000';
+    a.updateLimits();
+    a.recalcIfRequested();
+    assert.strictEqual(el('result-section').style.display, 'none', '拠出不可なのに結果が出ている');
+    assert.strictEqual(el('max-badge').textContent, '拠出できません');
+    el('otherContrib').value = '8000';
+    a.updateLimits();
+    a.recalcIfRequested();
+    assert.strictEqual(Number(el('monthlyContrib').value), 50000, '掛金が切り下がったまま');
+    assert.strictEqual(el('result-section').style.display, '');
+  });
+
+  test('結果を出せない条件では計算ボタンを止める', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const js = fs.readFileSync(path.resolve(
+      __dirname, '..', '..', '..', 'apps', 'ideco-simulator', 'script.js'), 'utf8');
+    // blocked は「上限未確定」と「5,000円に届かない」の両方を含む
+    assert.match(js, /const blocked = st\.unknown \|\| max === 0;/);
+    assert.match(js, /getElementById\('calc-btn'\)\.disabled = blocked;/);
+  });
+
+  test('職業種別を変えたら控除額の入力を空に戻す', () => {
+    // 同じ欄が事業主掛金・他制度掛金相当額・国民年金基金の掛金と意味を変えるので、
+    // 引き継ぐと別の制度の金額が黙って計算に入る。
+    const fs = require('fs');
+    const path = require('path');
+    const js = fs.readFileSync(path.resolve(
+      __dirname, '..', '..', '..', 'apps', 'ideco-simulator', 'script.js'), 'utf8');
+    assert.match(js, /function onJobTypeChange\(\)[\s\S]{0,200}getElementById\('otherContrib'\)\.value = '';/);
+    assert.match(js, /'jobType'\)\.addEventListener\('change', onJobTypeChange\)/);
+  });
+
+  test('本文が「給与収入500万円なら年間約11万円」と書いた額が実装と合う', () => {
+    // 税率区分をまたぐ例として本文に具体額を書いたので、計算と突き合わせる。
+    const saving = app().calcAnnualTaxSaving(500, 'employee_none', 62000 * 12);
+    assert.ok(
+      saving > 105000 && saving < 120000,
+      '給与収入500万円の年間節税額が約11万円から外れた（' + saving + '円）'
+    );
+  });
+
+  test('script.js が参照する id が index.html に全部実在する', () => {
+    // 旧実装は存在しないキーを参照して例外になっていた。id についても
+    // 同じ型のずれが起きうるので、参照先の集合を機械的に突き合わせる。
+    const fs = require('fs');
+    const path = require('path');
+    const dir = path.resolve(__dirname, '..', '..', '..', 'apps', 'ideco-simulator');
+    const js = fs.readFileSync(path.join(dir, 'script.js'), 'utf8');
+    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const refs = [...new Set([...js.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]))];
+    const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+    assert.ok(refs.length > 20, 'id の参照が読み取れていない（' + refs.length + '件）');
+    const missing = refs.filter((r) => !ids.has(r));
+    assert.deepStrictEqual(missing, [], 'index.html に無い id を参照している: ' + missing.join(', '));
+  });
+
+  test('本文が示す「税率区分をまたぐと軽減額が小さくなる」が計算に現れる', () => {
+    // 上限が月23,000円から62,000円になったので、年74万4千円を引くと
+    // 税率区分をまたぐ人が出る。本文はこれを「22万3千円より小さくなる」と
+    // 書いているので、実装がそうなっていることを確かめる。
+    const a = app();
+    const annual = 62000 * 12;             // 744,000円
+    const taxable = 3400000;               // 掛金を引く前の課税所得
+    const before = a.calcIncomeTax(taxable) + a.calcResidentTax(taxable);
+    const after = a.calcIncomeTax(taxable - annual) + a.calcResidentTax(taxable - annual);
+    const saving = before - after;
+    assert.ok(saving > 0, '軽減額が0以下になった');
+    assert.ok(
+      saving < annual * 0.30,
+      '区分をまたいでいるのに「掛金×30%」以上の軽減額が出た（' + saving + '円）'
+    );
+    // 住民税10%ぶんは必ず効くので、下限も縛っておく
+    assert.ok(saving > annual * 0.10, '住民税10%ぶんの軽減すら出ていない');
+  });
+
+  test('FAQPage 構造化データの質問が全部画面にも出ている', () => {
+    // Google のリッチリザルト要件。JSON-LD だけに質問を置くと要件違反になる。
+    const fs = require('fs');
+    const path = require('path');
+    const html = fs.readFileSync(
+      path.resolve(__dirname, '..', '..', '..', 'apps', 'ideco-simulator', 'index.html'), 'utf8'
+    );
+    // FAQPage の script ブロックだけを切り出す。ページ末尾まで取ると
+    // WebApplication 側の "name" まで質問として拾ってしまう。
+    const start = html.indexOf('"@type": "FAQPage"');
+    const ld = html.slice(start, html.indexOf('</script>', start));
+    const questions = [...ld.matchAll(/"name":\s*"([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(questions.length >= 8, 'FAQPage の質問が読み取れていない（' + questions.length + '件）');
+    const visible = [...html.matchAll(/class="accordion-summary faq-q">([^<]+)</g)].map((m) => m[1]);
+    for (const q of questions) {
+      assert.ok(
+        visible.includes(q),
+        'JSON-LD の質問「' + q + '」が画面に無い（リッチリザルト要件違反）'
+      );
+    }
   });
 });
 

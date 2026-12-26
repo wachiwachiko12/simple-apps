@@ -138,6 +138,62 @@ main {
   margin-bottom: 1.25rem;
 }
 
+/* ---- 改正の告知バナー ---- */
+.reform-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: #eff6ff;
+  border: 1px solid rgba(var(--primary-rgb), 0.25);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.875rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+.reform-banner i {
+  color: var(--primary);
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+}
+
+/* ---- 拠出できない条件の警告 ---- */
+.limit-blocked {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-radius: var(--radius-sm);
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  color: #991b1b;
+}
+
+/* ---- 控除額が0円のままのときの注意 ---- */
+.deduct-warning {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.625rem;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  color: #92400e;
+}
+
+/* ---- 結果の先頭に出す上限の内訳 ---- */
+.limit-summary {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--green);
+  border-radius: var(--radius-sm);
+  padding: 0.625rem 0.875rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
 /* ---- Form Grid ---- */
 .form-grid {
   display: grid;
@@ -185,6 +241,19 @@ main {
   font-size: 0.75rem;
   font-weight: 600;
   margin-left: auto;
+}
+
+/* hidden 属性は display 指定より弱いので、.field 等の flex に負けないようにする */
+[hidden] {
+  display: none !important;
+}
+
+/* 拠出できない条件では入力と計算を止める。止まっていることが見えるようにする */
+select:disabled,
+input:disabled,
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* ---- Select & Input ---- */
@@ -342,15 +411,31 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.01em;
 }
 
-.btn-primary:hover {
+/* 押せないボタンがホバーで浮き上がると「押せる」と誤解させる */
+.btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.4);
 }
 
-.btn-primary:active {
+.btn-primary:active:not(:disabled) {
   transform: translateY(0);
   box-shadow: none;
+}
+
+.btn-primary:disabled {
+  box-shadow: none;
+}
+
+/* ---- 入力が足りないときの案内 ---- */
+.input-error {
+  margin-top: 0.75rem;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-radius: var(--radius-sm);
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  color: #991b1b;
 }
 
 /* ---- Result Section ---- */
@@ -766,6 +851,15 @@ details[open] > .accordion-summary::after {
   .ref-table { font-size: 0.8rem; }
   .ref-table th,
   .ref-table td { padding: 0.45rem 0.5rem; }
+
+  /* 360px では数値入力が140pxを占めてスライダーの実寸が約126pxになり、
+     1,000円刻みを指で狙えない。縦に積んでスライダーに全幅を渡す */
+  .slider-row { flex-direction: column; align-items: stretch; }
+  .slider-input { width: 100%; }
+
+  /* body に overflow-x: hidden があるため、表がはみ出すと列が読めなくなる。
+     表そのものを横スクロールできる箱にする */
+  .ref-table { display: block; overflow-x: auto; }
 }
 
 /* ---- 参照情報・免責事項 ---- */

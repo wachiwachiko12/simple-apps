@@ -4,17 +4,17 @@
   <meta charset="UTF-8">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="iDeCo（個人型確定拠出年金）の節税額と老後の受取額を無料シミュレーション。令和8年分の基礎控除・給与所得控除で計算します。年収・掛金・運用利回りを入力するだけで年間節税額・積立総額をグラフで確認できます。">
-  <title>iDeCo節税シミュレーター｜掛金・年収から節税額と受取額を計算【無料】</title>
+  <meta name="description" content="iDeCo（個人型確定拠出年金）の節税額と老後の受取額を無料シミュレーション。2026年12月1日施行の改正後の拠出限度額（会社員62,000円・自営業75,000円）と令和8年分の基礎控除で計算します。企業型DC・DB・共済の掛金を引いた自分の上限もその場で分かります。">
+  <title>iDeCo節税シミュレーター｜2026年12月改正の新上限（月62,000円）で計算【無料】</title>
   <link rel="canonical" href="https://keisanlab.jp/apps/ideco-simulator/">
   <!-- OGP -->
-  <meta property="og:title" content="iDeCo節税シミュレーター｜掛金・年収から節税額と受取額を計算【無料】">
-  <meta property="og:description" content="iDeCo（個人型確定拠出年金）の節税額と老後の受取額を無料シミュレーション。令和8年分の基礎控除・給与所得控除で計算します。年収・掛金・運用利回りを入力するだけで年間節税額・積立総額をグラフで確認できます。">
+  <meta property="og:title" content="iDeCo節税シミュレーター｜2026年12月改正の新上限（月62,000円）で計算【無料】">
+  <meta property="og:description" content="2026年12月1日施行の改正後の拠出限度額でiDeCoの節税額と受取額を無料シミュレーション。企業型DC・DB・共済の掛金を引いた自分の上限も分かります。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://keisanlab.jp/apps/ideco-simulator/">
   <meta property="og:image" content="https://keisanlab.jp/images/ogp-ideco-simulator.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="iDeCo節税シミュレーター｜掛金・年収から節税額と受取額を計算【無料】">
+  <meta name="twitter:title" content="iDeCo節税シミュレーター｜2026年12月改正の新上限（月62,000円）で計算【無料】">
   <meta name="twitter:description" content="iDeCo（個人型確定拠出年金）の節税額と老後の受取額を無料シミュレーション。">
   <meta name="twitter:image" content="https://keisanlab.jp/images/ogp-ideco-simulator.png">
   <!-- Fonts -->
@@ -49,6 +49,38 @@
       },
       {
         "@type": "Question",
+        "name": "2026年12月の改正でiDeCoの掛金上限はいくらになりましたか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "確定拠出年金法施行令第36条が令和7年政令第442号で改正され、2026年12月1日から、第1号被保険者（自営業・フリーランス）は月75,000円、第2号被保険者（会社員・公務員）は月62,000円、第3号被保険者（専業主婦・主夫）は月23,000円になりました。改正前は企業年金のない会社員が月23,000円、企業型DC・DBのある会社員と公務員が月20,000円（勤務先の掛金額によってはそれ以下）でした。"
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "企業型DCやDBに加入している場合、iDeCoにいくら拠出できますか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "第2号被保険者の月62,000円は、企業型DCの事業主掛金とDB等の他制度掛金相当額と合算した枠です。したがってiDeCoで拠出できるのは「62,000円 − 企業型DCの事業主掛金 − 他制度掛金相当額」になります。事業主掛金の額は企業型DCの加入者サイトに表示され、他制度掛金相当額は確定給付企業年金や厚生年金基金の規約に記載されています。控除後の額が5,000円未満になる場合は、その月はiDeCoに拠出できません。"
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "公務員のiDeCo掛金上限はいくらですか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "公務員も第2号被保険者として月62,000円の枠に入りますが、共済の他制度掛金相当額を控除します。この額は告示で定められており、国家公務員共済組合が8,000円、地方公務員共済組合が8,000円、私立学校教職員共済制度が7,000円です。したがって実際の上限は、国家公務員・地方公務員が月54,000円、私学共済が月55,000円になります。改正前の月20,000円から大きく上がっています。"
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "iDeCoは何歳まで加入できますか？",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "2026年12月1日の改正で、国民年金の被保険者でなくなった後も、一定の要件を満たせば70歳になるまで加入して掛金を拠出できるようになりました。対象はiDeCo加入者・iDeCo運用指図者・企業年金からiDeCoに資産を移換する方で、老齢基礎年金やiDeCoの老齢給付金を受給しておらず、マッチング拠出を実施していないことが要件です。なお改正時点で上記に該当しなかった方にも、施行日から3年間（2029年11月30日まで）に限った経過措置があります。"
+        }
+      },
+      {
+        "@type": "Question",
         "name": "iDeCoとNISAの違いは何ですか？",
         "acceptedAnswer": {
           "@type": "Answer",
@@ -68,23 +100,7 @@
         "name": "iDeCoの手数料はいくらかかりますか？",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "iDeCoには主に以下の手数料がかかります。①国民年金基金連合会への加入時手数料：2,829円（初回のみ）、②国民年金基金連合会への掛金収納手数料：月105円、③事務委託先金融機関への手数料：月66円。合計で月171円程度かかります（金融機関によって異なる場合があります）。"
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "60歳以降はどうなりますか？",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "60歳（2022年の法改正で65歳未満まで加入延長可能）以降、一時金または年金（5〜20年）として受け取れます。一時金受取の場合は退職所得控除が適用され、多くの場合ほぼ非課税で受け取れます。年金受取の場合は公的年金等控除が適用されます。受け取り方によって税負担が異なるため、事前にシミュレーションすることが大切です。"
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "どの金融機関でiDeCoを始めればいいですか？",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "iDeCoを始めるなら、手数料が低く運用商品が充実したネット証券がおすすめです。SBI証券・楽天証券・マネックス証券などは口座管理手数料が無料で、低コストのインデックスファンドが豊富です。銀行や保険会社でも開設できますが、手数料や商品ラインナップを必ず比較してから選びましょう。"
+          "text": "iDeCoには主に以下の手数料がかかります。①国民年金基金連合会への加入時手数料：2,829円（初回のみ）、②国民年金基金連合会への掛金収納手数料：月120円（2026年12月分の掛金から。それ以前は105円）、③事務委託先金融機関への手数料：月66円。合計で月186円程度かかります（金融機関によって異なる場合があります）。"
         }
       },
       {
@@ -92,7 +108,7 @@
         "name": "iDeCoの掛金は変更できますか？",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "iDeCoの掛金は年に1回変更できます（加入月から1年以上経過している場合）。掛金を増やす・減らす・停止（掛金ゼロの運用指図者になる）も可能です。転職や収入の変化があった場合も柔軟に対応できますが、上限額は職業種別によって決まっています。"
+          "text": "iDeCoの掛金は年に1回変更できます（加入月から1年以上経過している場合）。掛金を増やす・減らす・停止（掛金ゼロの運用指図者になる）も可能です。転職や収入の変化があった場合も柔軟に対応できますが、上限額は職業種別と、勤務先の企業年金の掛金額によって決まっています。"
         }
       },
       {
@@ -100,7 +116,7 @@
         "name": "自営業者のiDeCo掛金上限が高いのはなぜですか？",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "自営業者（第1号被保険者）は会社員のような企業年金・退職金制度がないため、公的年金の上乗せ部分として月68,000円（年間816,000円）という高い掛金上限が設定されています。これにより老後の備えを充実させると同時に、現役時代の大幅な節税が可能となっています。"
+          "text": "自営業者（第1号被保険者）は会社員のような企業年金・退職金制度がないため、公的年金の上乗せ部分として高い掛金上限が設定されています。2026年12月1日からは月75,000円（年間900,000円）です。ただしこの枠は国民年金基金の掛金と付加保険料と合算したものなので、それらを納めている場合はその額を控除した残りがiDeCoで拠出できる額になります。"
         }
       }
     ]
@@ -111,7 +127,7 @@
     "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "iDeCo節税シミュレーター",
-    "description": "iDeCo（個人型確定拠出年金）の節税額と老後の受取額を無料シミュレーション。年収・掛金・運用利回りを入力するだけで年間節税額・積立総額をグラフで確認できます。",
+    "description": "iDeCo（個人型確定拠出年金）の節税額と老後の受取額を無料シミュレーション。2026年12月1日施行の改正後の拠出限度額で、企業型DC・DB・共済の掛金を引いた自分の上限も計算できます。",
     "url": "https://keisanlab.jp/apps/ideco-simulator/",
     "applicationCategory": "FinanceApplication",
     "operatingSystem": "Any (Web browser)",
@@ -122,7 +138,7 @@
       "price": "0",
       "priceCurrency": "JPY"
     },
-    "dateModified": "2026-11-20",
+    "dateModified": "2026-12-26",
     "author": {
       "@type": "Person",
       "name": "Rio",
@@ -147,8 +163,6 @@
   </header>
 
   <main>
-    <!-- 広告ユニット1（ツール上部） -->
-
     <!-- プライバシー通知 -->
     <div class="privacy-notice">
       <i class="bi bi-shield-check"></i>
@@ -159,6 +173,15 @@
     <section id="tool" class="tool-section">
       <h2 class="section-title"><i class="bi bi-calculator"></i> シミュレーション入力</h2>
 
+      <p class="reform-banner">
+        <i class="bi bi-megaphone-fill"></i>
+        <strong>2026年12月1日施行の改正後の拠出限度額</strong>で計算しています（確定拠出年金法施行令 第36条・令和7年政令第442号）。
+        会社員・公務員は月62,000円、自営業は月75,000円になりました。
+        ただし会社員・公務員の62,000円は<strong>企業型DC・DB・共済と合算した枠</strong>で、
+        iDeCoに出せるのはそこから勤務先の掛金を引いた残りです。
+        <a href="#reform">改正の内容</a>／<a href="#combined-limit">合算枠の引き算</a>／<a href="#age-70">70歳までの拠出</a>
+      </p>
+
       <div class="form-grid">
         <!-- 職業種別 -->
         <div class="field">
@@ -166,14 +189,32 @@
             <i class="bi bi-person-badge"></i> 職業種別
           </label>
           <select id="jobType">
-            <option value="employee_no_pension">会社員（企業年金なし）</option>
-            <option value="employee_db">会社員（DB型企業年金あり）</option>
-            <option value="employee_other">会社員（その他企業年金あり）</option>
-            <option value="civil_servant">公務員・共済加入者</option>
-            <option value="housewife">専業主婦（夫）・第3号被保険者</option>
-            <option value="self_employed">自営業・フリーランス・第1号被保険者</option>
+            <option value="employee_none">会社員（企業年金なし）</option>
+            <option value="employee_dc">会社員（企業型DCのみ）</option>
+            <option value="employee_db">会社員（DB・厚生年金基金あり）</option>
+            <option value="civil_national">公務員（国家公務員共済）</option>
+            <option value="civil_local">公務員（地方公務員共済）</option>
+            <option value="private_school">私立学校の教職員（私学共済）</option>
+            <option value="homemaker">専業主婦（夫）（第3号被保険者）</option>
+            <option value="self_employed">自営業・フリーランス（第1号被保険者）</option>
           </select>
-          <span class="field-hint" id="limit-hint">掛金上限：月23,000円</span>
+          <span class="field-hint" id="limit-hint" role="status">拠出限度額：企業年金等と合算した枠 月62,000円</span>
+        </div>
+
+        <!-- 枠から引く他制度の掛金。必要な職業種別のときだけ表示する -->
+        <div class="field field-full" id="other-contrib-field" hidden>
+          <label class="field-label" for="otherContrib">
+            <i class="bi bi-dash-circle"></i> <span id="other-contrib-label-text">勤務先の事業主掛金（月額）</span>
+          </label>
+          <div class="input-with-unit">
+            <input type="number" id="otherContrib" value="" min="0" max="100000" step="1000" placeholder="例: 20000">
+            <span class="unit">円</span>
+          </div>
+          <span class="field-hint" id="other-contrib-hint">企業型DCの加入者サイトに表示されています。</span>
+          <p class="deduct-warning" id="deduct-zero-warning" role="status" hidden>
+            この欄が空欄・0円のままでは計算しません。月62,000円は企業年金等と合算した枠なので、
+            勤務先の掛金額が分からないとあなたの上限が決まりません。
+          </p>
         </div>
 
         <!-- 年収 -->
@@ -192,19 +233,23 @@
         <div class="field field-full">
           <label class="field-label" for="monthlyContrib">
             <i class="bi bi-wallet2"></i> 月々の掛金
-            <span class="badge" id="max-badge">上限 23,000円</span>
+            <span class="badge" id="max-badge">上限 62,000円</span>
           </label>
           <div class="slider-row">
-            <input type="range" id="monthlySlider" min="5000" max="23000" step="1000" value="10000" aria-label="毎月の掛金（スライダー）">
+            <input type="range" id="monthlySlider" min="5000" max="62000" step="1000" value="10000" aria-label="毎月の掛金（スライダー）">
             <div class="input-with-unit slider-input">
-              <input type="number" id="monthlyContrib" value="10000" min="5000" max="23000" step="1000">
+              <input type="number" id="monthlyContrib" value="10000" min="5000" max="62000" step="1000">
               <span class="unit">円</span>
             </div>
           </div>
           <div class="slider-labels">
             <span id="slider-min-label">5,000円</span>
-            <span id="slider-max-label">23,000円</span>
+            <span id="slider-max-label">62,000円</span>
           </div>
+          <p class="limit-blocked" id="limit-blocked" role="status" hidden>
+            控除後の拠出限度額が掛金の最低額5,000円に届かないため、この条件ではiDeCoに拠出できません。
+            勤務先の掛金額をご確認ください。
+          </p>
         </div>
 
         <!-- 積立期間 -->
@@ -213,10 +258,10 @@
             <i class="bi bi-calendar-range"></i> 積立期間
           </label>
           <div class="input-with-unit">
-            <input type="number" id="period" value="30" min="1" max="40" step="1">
+            <input type="number" id="period" value="30" min="1" max="50" step="1">
             <span class="unit">年</span>
           </div>
-          <span class="field-hint">現在から60歳まで（最大40年）</span>
+          <span class="field-hint">掛金を拠出する年数を入れてください。2026年12月1日の改正で、要件を満たせば70歳になるまで拠出できます。</span>
         </div>
 
         <!-- 想定運用利回り -->
@@ -233,12 +278,12 @@
       </div>
 
       <button class="btn-primary" id="calc-btn">
-        <i class="bi bi-lightning-charge-fill"></i> 節税額を計算する
+        <i class="bi bi-lightning-charge-fill"></i> <span id="calc-btn-label">節税額を計算する</span>
       </button>
+      <p class="input-error" id="input-error" role="alert" hidden></p>
     </section>
 
     <!-- 結果エリア -->
-        <!-- 広告。計算後はここへスクロールし、広告→結果の順で目に入るようにしている -->
       <div class="affiliate-block" id="ad-slot">
         <p class="affiliate-label">PR</p>
         <p class="affiliate-desc">実際にiDeCoを始めるなら、ポイント還元が充実した証券会社もチェックしてみませんか。</p>
@@ -248,6 +293,8 @@
 
     <section id="result-section" class="result-section" style="display:none;">
       <h2 class="section-title"><i class="bi bi-bar-chart-line-fill"></i> シミュレーション結果</h2>
+
+      <p class="limit-summary" id="limit-summary">--</p>
 
       <!-- メイン数値カード -->
       <div class="result-cards">
@@ -319,8 +366,6 @@
       </div>
     </section>
 
-    <!-- 広告ユニット2（結果下） -->
-
     <div class="related-mini">
       <span>関連ツール：</span>
       <a href="/apps/pension-simulator/">年金受給額シミュレーター</a>
@@ -337,7 +382,7 @@
             職業種別を選択する
           </summary>
           <div class="accordion-body">
-            会社員・公務員・自営業など、あなたの職業種別を選択してください。職業によってiDeCoの掛金上限が異なります。自営業・フリーランスは最大月68,000円まで拠出できます。選択すると掛金スライダーの上限が自動更新されます。
+            会社員・公務員・自営業など、あなたの職業種別を選択してください。2026年12月1日からは、自営業・フリーランスが月75,000円、会社員・公務員が月62,000円の枠になります。企業型DC・DB・共済に加入している方はその掛金額を枠から引くので、選択すると追加の入力欄が出る（または告示の額が自動で引かれる）ようになっています。選択すると掛金スライダーの上限も自動更新されます。
           </div>
         </details>
         <details open class="accordion-item">
@@ -355,7 +400,7 @@
             積立期間と運用利回りを設定する
           </summary>
           <div class="accordion-body">
-            60歳まで何年積み立てるかを入力してください。運用利回りは年率（%）で入力します。全世界株式インデックスの過去実績は年5〜7%程度ですが、保守的に3%でシミュレーションすることをおすすめします。
+            何年積み立てるかを入力してください。2026年12月1日の改正で、要件を満たせば70歳になるまで拠出できるようになったため、入力できる年数の上限を50年にしています。運用利回りは年率（%）で入力します。全世界株式インデックスの過去実績は年5〜7%程度ですが、保守的に3%でシミュレーションすることをおすすめします。
           </div>
         </details>
         <details open class="accordion-item">
@@ -364,7 +409,7 @@
             「節税額を計算する」ボタンを押す
           </summary>
           <div class="accordion-body">
-            ボタンを押すと年間節税額・合計節税額・積立総額がグラフとともに表示されます。入力値を変更すると自動的に再計算されます。
+            ボタンを押すと年間節税額・合計節税額・積立総額がグラフとともに表示されます。<strong>一度結果を出したあとは、入力を変えるとその場で引き直します</strong>（古い結果が残らないようにしています）。企業型DC・DBに加入している方は勤務先の掛金額を入れるまで計算できません。上限が決まらないまま節税額を出すと、実際より大きな数字になるためです。
           </div>
         </details>
         <details open class="accordion-item">
@@ -381,11 +426,150 @@
       <!-- iDeCoとは -->
       <div class="about-section">
         <h2>iDeCo（個人型確定拠出年金）とは</h2>
-        <p>iDeCo（イデコ）は、国が設けた税制優遇のある老後資産形成制度です。毎月一定額を積み立て、自分で選んだ金融商品で運用し、60歳以降に受け取ります。最大のメリットは「3段階の税優遇」にあります。①掛金全額が所得控除（節税）、②運用益が非課税（通常は約20%課税）、③受取時に退職所得控除または公的年金等控除が適用されます。2022年の法改正により、会社員も65歳まで加入できるようになりました。公的年金だけでは不安な老後資金を自分で備えるための、長期・積立・分散投資に最適な制度です。</p>
+        <p>iDeCo（イデコ）は、国が設けた税制優遇のある老後資産形成制度です。毎月一定額を積み立て、自分で選んだ金融商品で運用し、60歳以降に受け取ります。最大のメリットは「3段階の税優遇」にあります。①掛金全額が所得控除（節税）、②運用益が非課税（通常は約20%課税）、③受取時に退職所得控除または公的年金等控除が適用されます。2026年12月1日に施行された改正で拠出限度額が引き上げられ、同時に、要件を満たせば70歳になるまで掛金を拠出できるようになりました。公的年金だけでは不安な老後資金を自分で備えるための、長期・積立・分散投資に最適な制度です。</p>
       </div>
 
       <!-- FAQ -->
       <div class="faq-section">
+        <h2 id="reform">2026年12月1日から拠出限度額が上がりました</h2>
+        <p>
+          確定拠出年金法施行令 第36条（拠出限度額）が
+          <strong>令和7年政令第442号「国民年金基金令等の一部を改正する政令」</strong>
+          によって改正され、<strong>2026年12月1日</strong>から施行されています
+          （公布は2025年12月24日）。本ツールはこの改正後の額で計算しています。
+        </p>
+        <table class="ref-table">
+          <caption>iDeCoの拠出限度額（月額）。改正前後の対比</caption>
+          <thead>
+            <tr><th>区分</th><th>改正前</th><th>2026年12月1日から</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>自営業・フリーランス（第1号被保険者）</td>
+              <td>68,000円</td>
+              <td><strong>75,000円</strong></td>
+            </tr>
+            <tr>
+              <td>会社員（企業年金なし）</td>
+              <td>23,000円</td>
+              <td><strong>62,000円</strong></td>
+            </tr>
+            <tr>
+              <td>会社員（DB等の企業年金あり）</td>
+              <td>20,000円</td>
+              <td><strong>62,000円</strong> − 他制度掛金相当額</td>
+            </tr>
+            <tr>
+              <td>会社員（企業型DC加入）</td>
+              <td>20,000円</td>
+              <td><strong>62,000円</strong> − 事業主掛金</td>
+            </tr>
+            <tr>
+              <td>公務員・私学共済</td>
+              <td>20,000円</td>
+              <td><strong>62,000円</strong> − 共済掛金相当額</td>
+            </tr>
+            <tr>
+              <td>専業主婦（夫）（第3号被保険者）</td>
+              <td>23,000円</td>
+              <td>23,000円</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          いちばん大きく動いたのは<strong>企業年金のない会社員</strong>で、
+          月23,000円から月62,000円へと約2.7倍になりました。
+          年間では276,000円から744,000円です。
+          所得税20%＋住民税10%の区分にいる人（他の控除が無い給与所得者なら
+          <strong>給与収入おおむね800万円以上</strong>）なら、所得控除による節税額は
+          年間約82,800円から<strong>約223,200円</strong>に増えます。
+          ただし下で書くとおり、掛金が大きいと税率の区分をまたぐので
+          この単純な掛け算より小さくなることが多く、
+          <strong>給与収入500万円の人なら年間約11万円</strong>です。
+          上限が上がった恩恵の大きさは、年収によってかなり違います。
+        </p>
+        <p>
+          第3号被保険者（専業主婦・主夫）の23,000円は、改正後の施行令にも
+          同じ額が書かれています。厚生労働省の概要ページにも23,000円と記載されており、
+          <strong>引き上げの対象には入っていません</strong>。
+        </p>
+        <p>
+          新しい限度額が使えるのは<strong>2026年12月分の掛金（2027年1月26日引落分）から</strong>です
+          （<a href="https://www.matsui.co.jp/news/2026/detail_0731_01.html" rel="noopener" target="_blank">松井証券の案内</a>）。
+          掛金の変更手続きの締切は金融機関ごとに異なるため、ご利用の運営管理機関にご確認ください。
+        </p>
+
+        <h2 id="combined-limit">企業年金がある人の上限は「引き算」で決まる</h2>
+        <p>
+          第2号被保険者の62,000円は、<strong>iDeCoだけの枠ではありません</strong>。
+          施行令第36条は、企業型DCの事業主掛金やDB等の他制度掛金相当額と
+          <strong>合算した枠</strong>として62,000円を定めており、
+          iDeCoで拠出できるのはそこから控除した残りです。
+          控除後の額が零を下回る場合は零とされています。
+        </p>
+        <ul>
+          <li><strong>企業型DCのみに加入</strong> — 62,000円 − 事業主掛金</li>
+          <li><strong>DB・厚生年金基金に加入</strong> — 62,000円 − 他制度掛金相当額（企業型DCにも入っているなら事業主掛金も足して引く）</li>
+          <li><strong>公務員・私学共済</strong> — 62,000円 − 共済掛金相当額</li>
+        </ul>
+        <p>
+          引く額のうち、企業型DCの事業主掛金は企業型DCの加入者サイトに表示され、
+          DB・厚生年金基金の他制度掛金相当額は各規約に記載されています。
+          それ以外は<strong>告示</strong>で次のとおり定められているので、
+          本ツールは職業種別から自動で引いています。
+        </p>
+        <table class="ref-table">
+          <caption>告示で定められた他制度掛金相当額と、それを引いた後のiDeCoの上限</caption>
+          <thead>
+            <tr><th>制度</th><th>控除される額（月）</th><th>iDeCoの上限（月）</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>国家公務員共済組合</td><td>8,000円</td><td>54,000円</td></tr>
+            <tr><td>地方公務員共済組合</td><td>8,000円</td><td>54,000円</td></tr>
+            <tr><td>私立学校教職員共済制度</td><td>7,000円</td><td>55,000円</td></tr>
+            <tr><td>石炭鉱業年金基金</td><td>9,000円</td><td>53,000円</td></tr>
+          </tbody>
+        </table>
+        <p>
+          掛金の額は個人型年金規約で定められており、
+          <strong>月5,000円以上・1,000円単位</strong>です（iDeCo公式サイト）。
+          そのため、控除後の限度額をそのまま拠出できるわけではなく、
+          1,000円未満を切り捨てた額が実際に選べる上限になります。
+          たとえば他制度掛金相当額が17,500円なら、限度額は44,500円ですが、
+          選べるのは44,000円までです。
+          さらに、<strong>控除後の額が5,000円に届かない場合はiDeCoに拠出できません</strong>
+          （施行令は「控除した額が個人型年金規約で定める個人型年金加入者掛金の最低額を下回るもの」を
+          脱退一時金の対象として規定しています）。
+          本ツールはこの条件に当たると入力欄と計算ボタンを止めます。
+        </p>
+
+        <h2 id="age-70">70歳になるまで拠出できるようになった</h2>
+        <p>
+          同じ2026年12月1日の改正で、<strong>国民年金の被保険者でなくなった後も、
+          一定の要件を満たせば70歳になるまで</strong>iDeCoに加入して掛金を拠出できるようになりました
+          （確定拠出年金法 第62条第1項第5号）。
+          対象は、申出の日の前日において<strong>iDeCo加入者であった方・iDeCo運用指図者であった方、
+          企業年金からiDeCoに資産を移換する方</strong>で、
+          <strong>老齢基礎年金やiDeCoの老齢給付金を受給しておらず、
+          マッチング拠出を実施していないこと</strong>が要件です。
+        </p>
+        <p>
+          この要件は「60歳より前からiDeCoを続けていた人が、そのまま続けられる」という形なので、
+          <strong>60歳を過ぎてから初めて加入したい方は上の5号には当てはまりません</strong>。
+          ただし、令和7年法律第74号の附則第33条第1項に
+          <strong>施行日から3年間（2029年11月30日まで）の経過措置</strong>があり、
+          日本国内に住所がある60歳以上70歳未満の方のうち、
+          ①施行日に第62条第1項の各号のいずれにも該当せず、施行日までに国民年金の被保険者であった方
+          ②施行日から1年以内に第62条第1項第1号〜第4号のいずれにも該当しなくなった方
+          は、この期間に限って申し出て加入者になれるとされています。
+        </p>
+        <p>
+          なお<strong>受給開始可能年齢は、この改正では変わっていません</strong>。
+          厚生労働省の概要ページの老齢給付金の説明は従来どおりで、
+          原則60歳、通算加入者等期間が10年未満の場合は加入期間に応じて61〜65歳に後ろへずれます。
+          また60歳以降に初めて確定拠出年金に加入した場合は、加入日から5年を経過した日以降です。
+        </p>
+
         <h2>節税額はどこから生まれているのか</h2>
         <p>
           iDeCoの掛金は全額が<strong>小規模企業共済等掛金控除</strong>になります。
@@ -394,10 +578,22 @@
         </p>
         <p>
           たとえば課税所得が330万円を超える人の所得税率は20%です。
-          住民税10%と合わせて30%なので、月2万3千円（年27万6千円）を拠出すると
-          年間で約8万3千円の税が減ります。
+          住民税10%と合わせて30%なので、改正後の上限である月6万2千円（年74万4千円）を拠出すると
+          年間で約22万3千円の税が減ります。
           一方、課税所得が195万円以下の人は所得税5%＋住民税10%の15%なので、
-          同じ掛金でも軽減は約4万1千円です。
+          同じ掛金でも軽減は約11万2千円です。
+          <strong>上限が上がった効果は、適用される税率が高い人ほど大きく出ます。</strong>
+        </p>
+        <p>
+          ただし、上の「掛金×税率」という計算は<strong>掛金が小さいときの目安にすぎません</strong>。
+          年74万4千円を課税所得から引くと、<strong>税率の区分そのものをまたぐ人が出てきます</strong>。
+          たとえば課税所得340万円の人は掛金を引く前は20%の区分ですが、
+          引いた後は265万6千円で10%の区分に入るので、
+          軽減額は22万3千円より小さくなります。
+          改正で上限が2.7倍になったぶん、この「区分をまたぐ」ケースは以前より増えました。
+          本ツールは税率を掛けるのではなく
+          <strong>掛金を引く前の税額と引いた後の税額の差</strong>を計算しているので、
+          区分をまたぐ場合も正しい額が出ます。
         </p>
         <p>
           つまり<strong>所得が高い人ほど有利な制度</strong>です。
@@ -414,17 +610,17 @@
         <table class="ref-table">
           <caption>節税額の計算に使っている控除額（令和8年分）</caption>
           <thead>
-            <tr><th>項目</th><th>令和7年分まで</th><th>令和8年分</th></tr>
+            <tr><th>項目</th><th>令和7年分</th><th>令和8年分</th></tr>
           </thead>
           <tbody>
             <tr>
               <td>基礎控除（合計所得489万円以下）</td>
-              <td>58万円</td>
+              <td>95万円（132万円以下）／88万円（336万円以下）／68万円（489万円以下）</td>
               <td>104万円（本則62万円＋加算42万円）</td>
             </tr>
             <tr>
               <td>基礎控除（合計所得489万円超655万円以下）</td>
-              <td>58万円</td>
+              <td>63万円</td>
               <td>67万円（本則62万円＋加算5万円）</td>
             </tr>
             <tr>
@@ -441,14 +637,14 @@
         </table>
         <p>
           基礎控除の加算42万円・5万円は<strong>令和8年分と令和9年分に限る特例</strong>で、
-          令和10年分以後は37万円に変わります。給与所得控除の最低保障額74万円も、
+          令和10年分以後の加算は、合計所得132万円以下の人への37万円だけになります。給与所得控除の最低保障額74万円も、
           本則69万円に令和8年・9年の特例5万円を加えたものです。
           住民税は所得税とは別建てで、基礎控除43万円で計算しています。
         </p>
         <p>
           この引き上げによって、適用される所得税率が1段下がる人がいます。
-          たとえば給与収入500万円の会社員の課税所得は、改正前の計算では330万円超の
-          区分（所得税20%）に近い水準でしたが、令和8年分の控除では178万円となり
+          たとえば給与収入500万円の会社員の課税所得は、他の控除が無い場合、令和7年分の控除では
+          214万円（所得税10%の区分）でしたが、令和8年分の控除では178万円となり
           195万円以下の区分（所得税5%）に収まります。
           <strong>控除が増えて税率区分が下がると、iDeCoの掛金1円あたりの節税額も小さくなります。</strong>
           節税額だけを目的に掛金を決めている場合は、改正後の数字で再確認しておく価値があります。
@@ -500,8 +696,9 @@
 
         <h2>手数料は必ず確認する</h2>
         <p>
-          iDeCoには加入時に2,829円、その後も毎月171円の手数料が必ずかかります
-          （国民年金基金連合会と事務委託先金融機関の分）。
+          iDeCoには加入時に2,829円、掛金を拠出する月ごとに186円の手数料がかかります
+          （国民年金基金連合会120円と事務委託先金融機関66円）。
+          連合会の手数料は2026年12月分の掛金（2027年1月26日引落分）から、105円が120円に上がりました。
           これに加えて、金融機関ごとの運営管理手数料が上乗せされる場合があります。
         </p>
         <p>
@@ -520,7 +717,7 @@
           </li>
           <li>
             <strong>手数料は試算に含まれていません。</strong>
-            上記の月171円と運営管理手数料は、実際には資産から差し引かれます。
+            上記の月186円と運営管理手数料は、実際には資産から差し引かれます。
           </li>
           <li>
             <strong>受け取り時の税金は含まれていません。</strong>
@@ -529,46 +726,90 @@
             受け取り方によって手取りが変わります。
           </li>
           <li>
-            <strong>掛金の上限は職業によって異なります。</strong>
-            自営業者は月6万8千円、企業年金のない会社員は月2万3千円などと定められています。
+            <strong>掛金の上限は職業種別と勤務先の企業年金で決まります。</strong>
+            2026年12月1日からは、自営業者が月7万5千円、会社員・公務員が月6万2千円の枠です。
+            企業型DC・DB・共済に加入している方は、その掛金額を枠から引いた残りが上限になります。
             上限を超える金額での試算はできません。
+          </li>
+          <li>
+            <strong>企業型DC・DBの掛金額は読者の入力をそのまま使っています。</strong>
+            事業主掛金や他制度掛金相当額は勤務先ごとに異なり、本ツールからは確認できません。
+            入力が0円のままだと上限が最も大きく出るので、
+            勤務先の企業年金に加入している方は必ず実際の額を入れてください。
+          </li>
+          <li>
+            <strong>加入できる年齢の要件は試算に含めていません。</strong>
+            積立期間は入力した年数をそのまま使います。
+            70歳までの拠出には上で説明した要件があるため、
+            ご自身が対象になるかは運営管理機関にご確認ください。
           </li>
         </ul>
 
         <h2>よくある質問</h2>
         <div class="accordion-list">
           <details open class="accordion-item">
-            <summary class="accordion-summary faq-q">iDeCoとNISAはどちらを優先すべきですか？</summary>
-            <div class="accordion-body">iDeCoは掛金が所得控除になるため、特に収入が高い方ほど節税効果が大きくなります。一方、NISAは60歳前でも引き出せる柔軟性があります。まずiDeCoで老後資金を確保しつつ、余剰資金をNISAで運用するのが一般的なおすすめの順序です。</div>
+            <summary class="accordion-summary faq-q">iDeCoとは何ですか？</summary>
+            <div class="accordion-body">iDeCo（個人型確定拠出年金）とは、自分で掛金を拠出・運用し、老後に受け取る私的年金制度です。掛金全額が所得控除の対象となるため、現役時代の節税効果が大きく、運用益も非課税になるのが最大のメリットです。60歳以降に一時金または年金として受け取れます。</div>
           </details>
           <details open class="accordion-item">
-            <summary class="accordion-summary faq-q">iDeCoの運用で損失が出ることはありますか？</summary>
-            <div class="accordion-body">元本保証のない投資信託を選んだ場合、運用状況によっては元本割れのリスクがあります。ただし、定期預金などの元本確保型商品を選ぶことも可能です。長期投資のため、株式インデックスファンドなど分散された商品を選ぶことでリスクを抑えられます。</div>
+            <summary class="accordion-summary faq-q">2026年12月の改正でiDeCoの掛金上限はいくらになりましたか？</summary>
+            <div class="accordion-body">確定拠出年金法施行令第36条が令和7年政令第442号で改正され、2026年12月1日から、第1号被保険者（自営業・フリーランス）は月75,000円、第2号被保険者（会社員・公務員）は月62,000円、第3号被保険者（専業主婦・主夫）は月23,000円になりました。改正前は企業年金のない会社員が月23,000円、企業型DC・DBのある会社員と公務員が月20,000円（勤務先の掛金額によってはそれ以下）でした。</div>
           </details>
           <details open class="accordion-item">
-            <summary class="accordion-summary faq-q">会社員でも加入できますか？</summary>
-            <div class="accordion-body">会社員も加入できます。企業年金のない会社員は月23,000円まで、DB型企業年金のある会社員は月12,000円まで、その他企業年金のある場合は月20,000円まで拠出できます。まず勤め先の人事部門に確認することをおすすめします。</div>
+            <summary class="accordion-summary faq-q">企業型DCやDBに加入している場合、iDeCoにいくら拠出できますか？</summary>
+            <div class="accordion-body">第2号被保険者の月62,000円は、企業型DCの事業主掛金とDB等の他制度掛金相当額と合算した枠です。したがってiDeCoで拠出できるのは「62,000円 − 企業型DCの事業主掛金 − 他制度掛金相当額」になります。事業主掛金の額は企業型DCの加入者サイトに表示され、他制度掛金相当額は確定給付企業年金や厚生年金基金の規約に記載されています。控除後の額が5,000円未満になる場合は、その月はiDeCoに拠出できません。</div>
+          </details>
+          <details open class="accordion-item">
+            <summary class="accordion-summary faq-q">公務員のiDeCo掛金上限はいくらですか？</summary>
+            <div class="accordion-body">公務員も第2号被保険者として月62,000円の枠に入りますが、共済の他制度掛金相当額を控除します。この額は告示で定められており、国家公務員共済組合が8,000円、地方公務員共済組合が8,000円、私立学校教職員共済制度が7,000円です。したがって実際の上限は、国家公務員・地方公務員が月54,000円、私学共済が月55,000円になります。改正前の月20,000円から大きく上がっています。</div>
+          </details>
+          <details open class="accordion-item">
+            <summary class="accordion-summary faq-q">iDeCoは何歳まで加入できますか？</summary>
+            <div class="accordion-body">2026年12月1日の改正で、国民年金の被保険者でなくなった後も、一定の要件を満たせば70歳になるまで加入して掛金を拠出できるようになりました。対象はiDeCo加入者・iDeCo運用指図者・企業年金からiDeCoに資産を移換する方で、老齢基礎年金やiDeCoの老齢給付金を受給しておらず、マッチング拠出を実施していないことが要件です。なお改正時点で上記に該当しなかった方にも、施行日から3年間（2029年11月30日まで）に限った経過措置があります。</div>
+          </details>
+          <details open class="accordion-item">
+            <summary class="accordion-summary faq-q">iDeCoとNISAの違いは何ですか？</summary>
+            <div class="accordion-body">iDeCoは掛金の全額が所得控除になるため「払い込み時」に節税できますが、受取時に課税されます（退職所得控除・公的年金等控除で大部分は非課税）。NISAは払い込み時に控除はなく、運用益と売却益が非課税になる制度です。老後資金形成なら両方を組み合わせるのが最も効果的です。</div>
+          </details>
+          <details open class="accordion-item">
+            <summary class="accordion-summary faq-q">iDeCoは途中解約できますか？</summary>
+            <div class="accordion-body">iDeCoは原則60歳になるまで引き出せません（途中解約不可）。これが最大のデメリットです。ただし、一定の条件を満たした場合（障害給付金・死亡一時金など）は60歳前でも受給できる場合があります。生活費に困った際に使えないため、緊急予備資金を別途確保した上で加入することをおすすめします。</div>
+          </details>
+          <details open class="accordion-item">
+            <summary class="accordion-summary faq-q">iDeCoの手数料はいくらかかりますか？</summary>
+            <div class="accordion-body">iDeCoには主に以下の手数料がかかります。①国民年金基金連合会への加入時手数料：2,829円（初回のみ）、②国民年金基金連合会への掛金収納手数料：月120円（2026年12月分の掛金から。それ以前は105円）、③事務委託先金融機関への手数料：月66円。合計で月186円程度かかります（金融機関によって異なる場合があります）。</div>
+          </details>
+          <details open class="accordion-item">
+            <summary class="accordion-summary faq-q">iDeCoの掛金は変更できますか？</summary>
+            <div class="accordion-body">iDeCoの掛金は年に1回変更できます（加入月から1年以上経過している場合）。掛金を増やす・減らす・停止（掛金ゼロの運用指図者になる）も可能です。転職や収入の変化があった場合も柔軟に対応できますが、上限額は職業種別と、勤務先の企業年金の掛金額によって決まっています。</div>
+          </details>
+          <details open class="accordion-item">
+            <summary class="accordion-summary faq-q">自営業者のiDeCo掛金上限が高いのはなぜですか？</summary>
+            <div class="accordion-body">自営業者（第1号被保険者）は会社員のような企業年金・退職金制度がないため、公的年金の上乗せ部分として高い掛金上限が設定されています。2026年12月1日からは月75,000円（年間900,000円）です。ただしこの枠は国民年金基金の掛金と付加保険料と合算したものなので、それらを納めている場合はその額を控除した残りがiDeCoで拠出できる額になります。</div>
           </details>
           <details open class="accordion-item">
             <summary class="accordion-summary faq-q">参照情報・免責事項</summary>
             <div class="accordion-body">
               <ul class="ref-links">
+                <li><a href="https://laws.e-gov.go.jp/law/413CO0000000248" target="_blank" rel="noopener">e-Gov 法令検索：確定拠出年金法施行令 第36条（拠出限度額）</a></li>
+                <li><a href="https://laws.e-gov.go.jp/law/413AC0000000088" target="_blank" rel="noopener">e-Gov 法令検索：確定拠出年金法 第62条（個人型年金加入者）</a></li>
+                <li><a href="https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/nenkin/kyoshutsu/ideco.html" target="_blank" rel="noopener">厚生労働省：iDeCoの概要（拠出限度額・他制度掛金相当額の告示）</a></li>
+                <li><a href="https://www.mhlw.go.jp/web_magazine/column/20261020.html" target="_blank" rel="noopener">厚生労働省 Webマガジン：2026年12月からiDeCoがパワーアップ！ 制度改正の3つのポイント</a></li>
                 <li><a href="https://www.ideco-koushiki.jp/" target="_blank" rel="noopener">iDeCo公式サイト（国民年金基金連合会）</a></li>
-                <li><a href="https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/nenkin/nenkin/kyoshutsu/ideco.html" target="_blank" rel="noopener">厚生労働省：iDeCo（個人型確定拠出年金）制度概要</a></li>
                 <li><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm" target="_blank" rel="noopener">国税庁 タックスアンサー No.1199 基礎控除</a></li>
                 <li><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1410.htm" target="_blank" rel="noopener">国税庁 タックスアンサー No.1410 給与所得控除</a></li>
                 <li><a href="https://www.nta.go.jp/users/gensen/2026kiso/index.htm" target="_blank" rel="noopener">国税庁：令和8年度税制改正（基礎控除の引上げ等関係）</a></li>
                 <li><a href="https://www.mof.go.jp/tax_policy/tax_reform/outline/fy2026/08taikou_01.htm" target="_blank" rel="noopener">財務省：令和8年度税制改正の大綱 一 個人所得課税</a></li>
                 <li><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1420.htm" target="_blank" rel="noopener">国税庁 タックスアンサー No.1420 退職金を受け取ったとき</a></li>
               </ul>
-              <p class="disclaimer-note"><strong>免責事項：</strong>本ツールの節税額・受取額は簡易計算による概算値です。節税額は、令和8年分の基礎控除・給与所得控除をもとに求めた課税所得から、掛金を引く前と引いた後の税額の差として計算しています（所得税は復興特別所得税2.1%を含む、住民税は所得割10%・基礎控除43万円で概算し均等割は含みません）。社会保険料は年収の14.8%として概算しているため、実際の控除額とは差が出ます。配偶者控除・扶養控除・生命保険料控除・医療費控除などは考慮していないため、これらが多い方の節税額は本ツールの表示より小さくなります。実際の税額は所得控除の状況・税制改正・運用実績等により異なります。正式な申込みや税務判断の前に、iDeCo公式サイトまたは税理士等の専門家にご確認ください。</p>
+              <p class="disclaimer-note"><strong>免責事項：</strong>本ツールの節税額・受取額は簡易計算による概算値です。拠出限度額は確定拠出年金法施行令 第36条（令和7年政令第442号による改正後・2026年12月1日施行）の額を実装しています。企業型DC・DB等の掛金額は読者の入力をそのまま控除するため、入力が実際の額と違えば上限も違う額になります。節税額は、令和8年分の基礎控除・給与所得控除をもとに求めた課税所得から、掛金を引く前と引いた後の税額の差として計算しています（所得税は復興特別所得税2.1%を含む、住民税は所得割10%・基礎控除43万円で概算し均等割は含みません）。社会保険料は年収の14.8%として概算しているため、実際の控除額とは差が出ます。配偶者控除・扶養控除・生命保険料控除・医療費控除などは考慮していないため、これらが多い方の節税額は本ツールの表示より小さくなります。実際の税額は所得控除の状況・税制改正・運用実績等により異なります。正式な申込みや税務判断の前に、iDeCo公式サイトまたは税理士等の専門家にご確認ください。</p>
             </div>
           </details>
         </div>
       </div>
 
 </section>
-    <p class="page-meta" style="font-size:.8rem;opacity:.75;text-align:center;margin:1.5rem auto 0;padding:0 1rem;line-height:1.7">制作: Keisanlab（Rio）｜最終更新: 2026年11月20日｜<a href="/about.html#method" style="color:inherit;text-decoration:underline">運営者情報と計算の考え方</a></p>
+    <p class="page-meta" style="font-size:.8rem;opacity:.75;text-align:center;margin:1.5rem auto 0;padding:0 1rem;line-height:1.7">制作: Keisanlab（Rio）｜最終更新: 2026年12月26日｜<a href="/about.html#method" style="color:inherit;text-decoration:underline">運営者情報と計算の考え方</a></p>
   </main>
 
   <footer>
@@ -589,9 +830,5 @@
   </footer>
 
   <script src="script.js"></script>
-  <script>
-    (adsbygoogle = window.adsbygoogle || []).push({});
-    (adsbygoogle = window.adsbygoogle || []).push({});
-  </script>
 </body>
 </html>

@@ -126,7 +126,7 @@ function loadApp(app, inputValues = {}) {
     parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent,
     Intl, Map, Set, Promise,
     // Chart.js 等のCDNライブラリはテスト対象外なのでダミーを置く
-    Chart: function Chart() { return { destroy() {}, update() {} }; },
+    Chart: function Chart(ctx, config) { return { data: config && config.data, destroy() {}, update() {} }; },
   };
   sandbox.globalThis = sandbox;
   sandbox.self = sandbox;
